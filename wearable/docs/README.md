@@ -2,6 +2,7 @@
 
 - [MVP requirements](requirements/MVP.md): agreed rules, checks, and open questions.
 - [Implementation plan](ROADMAP.md): stages and exit criteria.
+- [n8n orchestration](../n8n/README.md): server connection scaffold, workflow templates, and where to obtain configuration and secrets.
 - [Session manifest contract v1](contracts/session-manifest-v1.md): fields and ZIP validation.
 - [BLE contract v1](contracts/ble-v1.md): metadata/data/ACK frames and MTU limits.
 - [Session memory contract v1](contracts/memory-v1.md): connection, HTTP API, search behaviour, schema, tools and privacy rules for the demo memory (ADR 0040).
@@ -9,6 +10,8 @@
 - [Phone ADB baseline snapshot](measurements/phone-baseline.md): Pixel 7 API, BLE, and storage headroom.
 - [Watch recording trials](measurements/watch-recording.md): segmentation, recovery, and battery measurement.
 - [Phone queue checks](measurements/phone-queue.md): temporary file, SHA‑256, SQLite, and segment limit.
+- [Supercomputer (PERUN) plan](deployment/supercomputer.md): what PERUN provides (LLM, embeddings), STT options, and questions for the organizers.
+- [STT model comparison](measurements/stt.md): speed, language detection and quality of Whisper models on watch recordings.
 
 ## Architecture decisions
 
@@ -61,4 +64,9 @@ For local development the server HTTPS certificate may be self-signed, but Andro
 - [0035: saving the segment before ACK](adr/0035-phone-file-and-ack-lifecycle.md)
 - [0036: BLE v1 message types](adr/0036-ble-protocol-v1-messages.md)
 - [0037: idempotent result ACK](adr/0037-idempotent-result-ack.md)
+- [0038: PERUN LLM integration](adr/0038-perun-llm-integration.md)
+- [0039: multilingual Whisper STT (en, uk, ru, sk)](adr/0039-multilingual-whisper-stt.md)
+- [0038: isolated n8n orchestration scaffold](adr/0038-n8n-orchestration-scaffold.md)
+- [0039: tracked n8n configuration and local .env](adr/0039-n8n-env-configuration.md)
+- [0040: single n8n server profile](adr/0040-single-n8n-server.md)
 - [0040: server-side session memory](adr/0040-server-side-session-memory.md)

@@ -67,7 +67,7 @@ Update: added a local Faster-Whisper adapter (default `tiny`, CPU, `int8`), sele
 1. Close out the remainder of stage 2: reception with the phone screen locked (manual), lack of space on the watch during transfer, BLE failure mid-segment with a subsequent retry. Automatic sending of completed recordings on connect instead of manual Send, with a setting.
 2. Phone UI for the MVP: a list of sessions with date and duration, transcript view, deletion of a single transcript and of the whole history (ADR 0025), explicit deletion of pending recordings with a warning (ADR 0005), sync status, and a clear error for a revoked token.
 3. Server operations: persistent running (systemd or launchd), a trusted certificate for a permanent address (public CA or a CA profile with a limited lifetime), backups of tokens only, log rotation without transcript text. Keep CA private keys outside the project.
-4. Stage 4: re-verify a real session through local Faster-Whisper on the phone, including normal and incomplete recordings, errors, and audio retention on failure. Separately, before connecting any external STT, decide on the provider, languages, cost, and retention policy; do not treat local Faster-Whisper as confirmation of those external conditions.
+4. Stage 4: done for normal recordings — real watch sessions in en/uk/ru/sk went through local Faster-Whisper to the phone (`measurements/stt.md`). Still to check on devices: an incomplete recording (`[gap]` marker) and audio retention on an STT failure. Separately, before connecting any external STT, decide on the provider, languages, cost, and retention policy; do not treat local Faster-Whisper as confirmation of those external conditions.
 5. MVP trials: daily watch battery drain in standby and while recording, a series of real sessions, scenarios from `requirements/MVP.md` not yet covered by tests; final measurements in `docs/measurements`.
 6. After the MVP: the demo pipeline in stage 5 below (stronger STT, n8n, LLM on the supercomputer, RAG database).
 
@@ -89,7 +89,7 @@ Goal for the hackathon demo: a recording made on the watch becomes a transcript,
 
 ```
 watch ──BLE──▶ phone ──HTTPS ZIP──▶ backend (FastAPI)
-                                        │ STT (GPU Whisper on the supercomputer)
+                                        │ STT (local Whisper now; GPU server later)
                                         ▼
                                   job completed ──webhook──▶ n8n
                                                               ├─▶ LLM (supercomputer, OpenAI-compatible API): summary, action items, tags
@@ -98,16 +98,29 @@ watch ──BLE──▶ phone ──HTTPS ZIP──▶ backend (FastAPI)
 phone "Ask" ──HTTPS──▶ backend /ask ──▶ n8n RAG flow: retrieve top-k chunks ──▶ LLM ──▶ answer with source sessions
 ```
 
-### 5.1 STT upgrade
+### 5.1 STT upgrade (languages: en, uk, ru, sk)
 
-- Make the Faster-Whisper model, device and compute type configurable (`WEARABLE_STT_MODEL`, `WEARABLE_STT_DEVICE`, `WEARABLE_STT_COMPUTE_TYPE`); `tiny` is currently hardcoded in `default_stt()`.
-- Candidates, in order: `large-v3-turbo` on GPU (`cuda`, `float16`) as the default for Russian and mixed-language speech; `large-v3` if quality is not enough; `small`/`medium` int8 on CPU as an offline fallback for the laptop. Distil-Whisper models are English-only and do not fit Russian speech. If a dedicated Russian model is needed, evaluate GigaAM separately behind the same `SpeechToText` interface.
-- Run STT as a separate service on the supercomputer (for example faster-whisper/CTranslate2 or a WhisperX-style server with batched inference and VAD) and add an HTTP `SpeechToText` adapter; the backend keeps the job lifecycle and never stores audio.
-- Transcribe the whole session as one stream (concatenate segments with ffmpeg in memory) instead of segment by segment, so words at 10-second boundaries are not cut and the model keeps context; keep per-segment timestamps for later citations.
-- Fix the temp-WAV deviation from ADR 0020 at the same time: pipe PCM to the model as a numpy array or delete the file in `finally`.
-- Measure on the same set of real watch recordings: WER on a hand-checked sample, real-time factor, GPU memory. Record results in `docs/measurements/stt.md`.
+Decision and options: ADR 0039. Target languages are English, Ukrainian, Russian and Slovak, possibly mixed in one conversation.
 
-Exit criterion: a 30-minute session is transcribed in under a minute on the supercomputer with visibly better quality than `tiny`; no audio files remain on the STT host.
+- [x] Model, device and compute type configurable (`WEARABLE_STT_MODEL`, `WEARABLE_STT_DEVICE`, `WEARABLE_STT_COMPUTE_TYPE`); default `large-v3-turbo`, `auto`, `default` (int8 on CPU, float16 on CUDA).
+- [x] Whole session transcribed as one stream: segments decoded by ffmpeg through pipes into memory and placed on the session timeline; Silero VAD; gaps in incomplete recordings marked `[gap]`.
+- [x] Temp-WAV deviation from ADR 0020 closed: no audio files on the backend (tests check the temp directory).
+- [x] Language detection restricted to `WEARABLE_STT_LANGUAGES` (default `en,uk,ru,sk`), forced language, or per-segment detection for code-switching (`WEARABLE_STT_MULTILINGUAL=1`); vocabulary hints through `WEARABLE_STT_PROMPT`.
+- [x] Remote adapter (`WEARABLE_STT_BACKEND=remote`) for an OpenAI-compatible `/v1/audio/transcriptions` server on the supercomputer (vLLM, speaches/faster-whisper-server, NeMo wrapper).
+- [x] `wearable-stt-bench` to compare models on recordings (speed, detected language, WER against reference text).
+- [x] Measure `tiny`, `small` and `large-v3-turbo` on the laptop CPU with watch recordings in all four languages (`measurements/stt.md`): `large-v3-turbo` is near verbatim for en/uk/ru; Whisper's detection misreads this speaker's Slovak as Ukrainian.
+- [x] Timed result type for downstream storage: `Transcript` with `TranscriptSegment(start_ms, end_ms, text)`, gaps and language (`backend/wearable_backend/stt.py`); the job store still keeps only text until 5.4 persists segments.
+- [x] Per-session language from the phone: "Language" setting (Auto/EN/UK/RU/SK) sent as `X-Speech-Language`; the backend forces it.
+- [ ] GPU STT: PERUN does not offer speech-to-text, so either the organizers add a Whisper model to the PERUN API or we run our own GPU STT server (options in `deployment/supercomputer.md`); then compare `large-v3-turbo`, `large-v3` and Canary-1B-v2/Parakeet-TDT-0.6B-v3 on the same recordings. Until then the backend CPU with `large-v3-turbo` is the demo setup.
+- Deferred (2026-11-28): raising the watch Opus bitrate from 16 to 24 kbit/s. Not needed: with the language set, `large-v3-turbo` is near verbatim on 16 kbit/s watch audio. Revisit only if GPU measurements show codec artifacts limit quality (would change ADR 0009 storage and BLE budgets).
+
+Exit criterion: a 30-minute session is transcribed in under a minute on a GPU with visibly better quality than `tiny` in all four languages; no audio files remain on the STT host.
+
+### 5.1b Speakers: diarization and owner recognition (deferred)
+
+Status: deferred on 2026-11-28, not part of the demo. Owner identification needs voice embeddings, which are biometric data under GDPR art. 9 (consent of every enrolled person, deletion on request, a separate ADR); the effort is not justified for the hackathon. Diarization alone ("Speaker 1/2", no identity) is the cheaper option if it is revisited.
+
+Notes kept for later: speaker processing is feasible only on the server (one mono microphone on the watch; no compute or battery budget there). Candidates: pyannote.audio diarization (gated weights on Hugging Face), NVIDIA NeMo Sortformer on GPU, or WhisperX (Whisper + alignment + pyannote); owner identification via an enrollment recording and a speaker embedding (pyannote/WeSpeaker, SpeechBrain ECAPA-TDNN). `Transcript.segments` already carries the timestamps that speaker turns would be merged with.
 
 ### 5.2 n8n orchestration
 
@@ -120,13 +133,16 @@ Exit criterion: a 30-minute session is transcribed in under a minute on the supe
 
 ### 5.3 LLM on the supercomputer
 
-- Serve an open-weights instruction model with good Russian (for example Qwen-family or Llama-family 70B-class, or smaller if the GPU budget requires) through vLLM's OpenAI-compatible API, so n8n and the backend use one standard client and the model can be swapped.
-- Access only through a VPN/SSH tunnel or an authenticated reverse proxy with TLS; no public endpoint. Keys and URLs come from environment variables (`.env`, not committed).
-- Prompts live in the repository (`prompts/`), versioned; outputs are structured JSON (summary, action items with owner/date when stated, topics) validated before saving.
+What runs where (PERUN API vs our own services): `deployment/supercomputer.md`.
+
+- For the hackathon, use the PERUN OpenAI-compatible endpoint with the `deepseek-v4.1-flash` model. The integration is a component inside `backend/wearable_backend/llm`, owned by the backend; see ADR 0038.
+- PERUN access is authenticated over HTTPS and the backend is the only component that owns its key. Base URL, key, model and timeout come from environment variables (`backend/.env`, not committed); do not expose the provider key to Android clients or n8n.
+- Prompts live in the backend package (`wearable_backend/llm/prompts/`), versioned; outputs are structured JSON (summary, action items with owner/date when stated, topics) validated before returning or saving.
 - Fallback for the demo if the supercomputer is unavailable: a smaller local model (Ollama/llama.cpp) behind the same API.
 
 ### 5.4 RAG database
 
+- Input: `Transcript.segments` from STT (5.1), times in session milliseconds; `JobRunner` is the hook where the transcript is handed to storage/n8n.
 - PostgreSQL with pgvector (already the agreed long-term direction); one table of sessions and one of chunks with `embedding`, `session_id`, `start_ms`/`end_ms`, text. Hybrid search: vector similarity plus PostgreSQL full-text for names and numbers.
 - Multilingual embedding model served next to the LLM (for example `bge-m3` or `multilingual-e5-large`); chunking about 300–500 tokens with overlap, aligned to segment timestamps.
 - This changes ADR 0020/0021/0025: transcripts are no longer only on the phone and short-lived on the server. Write a new ADR before storing them: what is stored, where, for how long, how a user deletes a session from memory (deleting on the phone must delete chunks and summaries server-side), and that demo data is test recordings only.
@@ -147,5 +163,5 @@ Exit criterion: a 30-minute session is transcribed in under a minute on the supe
 
 - On device: AudioRecord, MediaCodec/Opus, Ogg muxer, pairing with code verification, background BLE, and battery life.
 - During implementation: BLE protocol version and binary layout, atomic file saving with bookkeeping, `manifest.json` schema, ZIP size limit, and purging temporary text from SQLite.
-- For local STT: a successful new session on the phone and either fixing or formally accepting the temporary-WAV deviation from ADR 0020.
+- For local STT: a successful new session on the phone (done with `tiny`; repeat with `large-v3-turbo`). The temporary-WAV deviation from ADR 0020 is closed by ADR 0039.
 - Before external STT: provider suitability and retention policy, cost, and configuration of server secrets.

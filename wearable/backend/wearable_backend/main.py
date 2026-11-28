@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import dataclasses
+import logging
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
@@ -15,14 +18,21 @@ from wearable_backend.jobs import (
     JobStore,
     validate_session_archive,
 )
+from wearable_backend.llm.client import EnrichmentProvider, PerunEnricher, PerunError
+from wearable_backend.llm.config import LlmConfigurationError
+from wearable_backend.llm.models import Enrichment, EnrichmentRequest
 from wearable_backend.stt import JobRunner, SpeechToText, default_stt
 from wearable_backend.tokens import TokenStore
+
+_LOG = logging.getLogger(__name__)
+_LANGUAGE = re.compile(r"[a-z]{2,3}")
 
 
 def create_app(
     database_path: Path | None = None,
     stt: SpeechToText | None = None,
     ttl_seconds: int = RESULT_TTL_SECONDS,
+    enricher: EnrichmentProvider | None = None,
     memory: Any | None = None,
 ) -> FastAPI:
     path = database_path or Path("data") / "jobs.db"
@@ -47,11 +57,18 @@ def create_app(
     app.state.store = store
     app.state.tokens = tokens
     app.state.runner = runner
+    provider = enricher
 
     def require_token(request: Request) -> None:
         scheme, _, credential = request.headers.get("authorization", "").partition(" ")
         if scheme != "Bearer" or not tokens.is_active(credential):
             raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
+
+    def get_enricher() -> EnrichmentProvider:
+        nonlocal provider
+        if provider is None:
+            provider = PerunEnricher.from_env()
+        return provider
 
     @app.get("/health")
     def health() -> dict[str, str]:
@@ -59,10 +76,14 @@ def create_app(
 
     @app.post("/jobs", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(require_token)])
     async def create_job(request: Request) -> dict[str, str]:
+        language = request.headers.get("x-speech-language", "").strip().lower() or None
+        if language is not None and not _LANGUAGE.fullmatch(language):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid X-Speech-Language")
         try:
             session = validate_session_archive(await _read_archive(request))
         except InvalidSession as error:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+        session = dataclasses.replace(session, language=language)
         try:
             if store.reserve(session):
                 runner.submit(session)
@@ -85,6 +106,22 @@ def create_app(
         if not store.acknowledge(job_id):
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No result to acknowledge")
         return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+    @app.post("/enrich", response_model=Enrichment, dependencies=[Depends(require_token)])
+    def enrich(request: EnrichmentRequest) -> Enrichment:
+        try:
+            return get_enricher().enrich(request)
+        except LlmConfigurationError as error:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=str(error),
+            ) from error
+        except PerunError as error:
+            _LOG.exception("PERUN enrichment failed")
+            raise HTTPException(
+                status_code=status.HTTP_502_BAD_GATEWAY,
+                detail="PERUN enrichment failed",
+            ) from error
 
     if memory_provider is not None:
         memory_link.mount(app, require_token, memory_provider)
@@ -110,4 +147,11 @@ async def _read_archive(request: Request) -> bytes:
 
 
 def app() -> FastAPI:
+    # Uvicorn configures only its own loggers; show the STT summary (language, speed, model).
+    package_log = logging.getLogger("wearable_backend")
+    if not package_log.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+        package_log.addHandler(handler)
+        package_log.setLevel(logging.INFO)
     return create_app()

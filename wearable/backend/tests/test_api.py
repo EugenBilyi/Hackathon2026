@@ -12,8 +12,8 @@ from fastapi.testclient import TestClient
 
 from wearable_backend import admin
 from wearable_backend.jobs import MAX_ARCHIVE_BYTES, Segment, ValidatedSession
+from wearable_backend.stt import Transcript, TranscriptSegment
 from wearable_backend.main import create_app
-from wearable_backend.stt import FasterWhisperSpeechToText
 
 SESSION = "550e8400-e29b-41d4-a716-446655440000"
 AUDIO = b"test-ogg-bytes"
@@ -48,13 +48,13 @@ class GatedSpeechToText:
         self.calls = 0
         self.fail = False
 
-    def transcribe(self, session: ValidatedSession) -> str:
+    def transcribe(self, session: ValidatedSession) -> Transcript:
         self.calls += 1
         self.started.set()
         assert self.release.wait(5)
         if self.fail:
             raise RuntimeError("provider unavailable")
-        return f"Transcript for {len(session.segments)} segment(s)."
+        return Transcript((TranscriptSegment(0, 10_000, f"Transcript for {len(session.segments)} segment(s)."),))
 
 
 def wait_for_status(client: TestClient, headers: dict[str, str], expected: str) -> dict[str, object]:
@@ -223,65 +223,23 @@ def test_scenario_38_lost_204_is_retried_without_reprocessing(tmp_path: Path) ->
         assert stt.calls == 1
 
 
-def test_faster_whisper_adapter_merges_per_segment_transcripts(monkeypatch: pytest.MonkeyPatch) -> None:
-    class FakeModel:
-        def __init__(self, *args, **kwargs) -> None:
-            self.calls = []
+def test_speech_language_header_reaches_stt_and_is_validated(tmp_path: Path) -> None:
+    seen: list[str | None] = []
 
-        def transcribe(self, audio_path: str, *args, **kwargs):
-            self.calls.append(audio_path)
-            return [{"text": f"segment:{audio_path}", "start": 0.0, "end": 1.0}]
+    class Recording:
+        def transcribe(self, session: ValidatedSession) -> Transcript:
+            seen.append(session.language)
+            return Transcript((TranscriptSegment(0, 1_000, "ok"),))
 
-    def fake_run(*args, **kwargs):
-        return type("Completed", (), {"returncode": 0, "stdout": b"wav-bytes", "stderr": b""})()
-
-    monkeypatch.setattr("subprocess.run", fake_run)
-
-    session = ValidatedSession(
-        session_id=SESSION,
-        incomplete=False,
-        segments=(
-            Segment(index=0, start_ms=0, duration_ms=10_000, audio=b"first"),
-            Segment(index=1, start_ms=10_000, duration_ms=10_000, audio=b"second"),
-        ),
-    )
-
-    adapter = FasterWhisperSpeechToText(
-        model_size="tiny",
-        device="cpu",
-        model_factory=lambda *a, **k: FakeModel(),
-        temp_dir=None,
-    )
-    assert adapter.transcribe(session) == "segment:/tmp/segment-000000.wav segment:/tmp/segment-000001.wav"
-
-
-def test_faster_whisper_converts_ogg_to_wav_before_transcribing(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[str] = []
-
-    class FakeModel:
-        def transcribe(self, audio_path: str, *args, **kwargs):
-            calls.append(audio_path)
-            return [{"text": "converted text", "start": 0.0, "end": 1.0}]
-
-    def fake_run(*args, **kwargs):
-        calls.append("ffmpeg")
-        return type("Completed", (), {"returncode": 0, "stdout": b"wav-bytes", "stderr": b""})()
-
-    monkeypatch.setattr("subprocess.run", fake_run)
-    session = ValidatedSession(
-        session_id=SESSION,
-        incomplete=False,
-        segments=(Segment(index=0, start_ms=0, duration_ms=10_000, audio=b"not-real-ogg-blob"),),
-    )
-    adapter = FasterWhisperSpeechToText(
-        model_size="tiny",
-        device="cpu",
-        model_factory=lambda *a, **k: FakeModel(),
-        temp_dir=None,
-    )
-
-    assert adapter.transcribe(session) == "converted text"
-    assert "ffmpeg" in calls
+    app = create_app(tmp_path / "jobs.db", Recording())
+    headers = issue(app)
+    with TestClient(app) as client:
+        bad = client.post("/jobs", content=session_zip(), headers={**headers, "X-Speech-Language": "sk;drop"})
+        assert bad.status_code == 400
+        response = client.post("/jobs", content=session_zip(), headers={**headers, "X-Speech-Language": "SK"})
+        assert response.status_code == 202
+        wait_for_status(client, headers, "completed")
+    assert seen == ["sk"]
 
 
 def test_unknown_job_returns_404(tmp_path: Path) -> None:

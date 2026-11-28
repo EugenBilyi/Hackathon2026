@@ -1,0 +1,26 @@
+Pull the latest changes and test the PERUN integration in wearable/backend.
+
+1. Create wearable/backend/.env from .env.example and set PERUN_API_KEY to the
+   hackathon key. Do not commit or print the key.
+2. Install dependencies and run:
+   cd wearable/backend
+   python3 -m venv .venv
+   .venv/bin/python -m pip install -e '.[dev]'
+   .venv/bin/python -m pytest -q
+3. Start the normal backend with:
+   .venv/bin/uvicorn --factory wearable_backend.main:app --host 127.0.0.1 --port 8443
+4. Use a valid bearer token from the backend token store and test:
+   curl -i http://127.0.0.1:8443/health
+   curl -i http://127.0.0.1:8443/enrich \
+     -H 'Authorization: Bearer YOUR_TOKEN' \
+     -H 'Content-Type: application/json' \
+     -d '{"transcript":"Иван отправит презентацию в пятницу.","segments":[{"start_ms":0,"end_ms":5000,"text":"Иван отправит презентацию в пятницу."}]}'
+
+Report pytest results and whether:
+- the real PERUN request returns HTTP 200;
+- summary/action_items/topics are valid JSON;
+- invalid or missing PERUN configuration gives 503;
+- provider failure gives 502;
+- no key appears in Git diff or source files.
+
+Fix only integration issues and add focused tests; do not commit or push.

@@ -20,7 +20,21 @@ from fastapi.testclient import TestClient
 
 from wearable_backend import memory_link
 from wearable_backend.main import create_app
-from wearable_backend.stt import FakeSpeechToText
+from wearable_backend.stt import FakeSpeechToText, Transcript, TranscriptSegment
+
+
+class TimedSpeechToText:
+    """Returns two timed segments and the phone's language, as the real STT does."""
+
+    def transcribe(self, session):
+        return Transcript(
+            (
+                TranscriptSegment(0, 4_000, "Ľubomír Škoda doniesol zmluvu"),
+                TranscriptSegment(4_000, 9_500, "na 4500 eur a splatnosť je v piatok"),
+            ),
+            language=session.language,
+            audio_ms=20_000,
+        )
 
 pytestmark = pytest.mark.skipif(
     not memory_link.AVAILABLE, reason="wearable-memory is not installed (pip install -e ../memory)",
@@ -170,19 +184,20 @@ def database():
     handle.close()
 
 
-def live_app(tmp_path: Path, demo_mode: bool = True):
+def live_app(tmp_path: Path, demo_mode: bool = True, stt=None):
     from wearable_memory.api import MemoryProvider
     from wearable_memory.embeddings import FakeEmbedder
     from wearable_memory.store import MemoryStore
 
     provider = MemoryProvider(factory=lambda: MemoryStore(FakeEmbedder(), demo_mode=demo_mode))
-    return create_app(tmp_path / "jobs.db", stt=FakeSpeechToText(), memory=provider)
+    return create_app(tmp_path / "jobs.db", stt=stt or FakeSpeechToText(), memory=provider)
 
 
 def row(database, session_id: str = SESSION):
     with database.cursor() as cursor:
         cursor.execute(
-            "SELECT incomplete, timestamps_exact, is_test_data, duration_ms, summary FROM sessions WHERE session_id = %s",
+            "SELECT incomplete, timestamps_exact, is_test_data, duration_ms, summary, language "
+            "FROM sessions WHERE session_id = %s",
             (session_id,),
         )
         value = cursor.fetchone()
@@ -204,9 +219,9 @@ def test_a_completed_job_is_registered_and_searchable(database, tmp_path: Path):
         headers = headers_for(app)
         assert client.post("/jobs", content=session_zip(incomplete=True), headers=headers).status_code == 202
         completed(client, headers)
-        incomplete, exact, test_data, duration, summary = wait_until(lambda: row(database))
+        incomplete, exact, test_data, duration, summary, _ = wait_until(lambda: row(database))
         assert incomplete is True, "the manifest's flag reaches memory"
-        assert exact is False, "STT returns plain text until 5.1, so timings are approximate"
+        assert exact is True, "STT reports timed segments, so memory can cite them"
         assert test_data is True
         assert duration == 20_000
         assert summary is None
@@ -214,7 +229,7 @@ def test_a_completed_job_is_registered_and_searchable(database, tmp_path: Path):
         hits = client.post("/ask", json={"question": "transcript"}, headers=headers).json()
         assert hits["found"] is True
         assert hits["hits"][0]["session_id"] == SESSION
-        assert hits["hits"][0]["timestamps_exact"] is False
+        assert hits["hits"][0]["timestamps_exact"] is True
 
 
 def test_enrichment_after_completion_now_succeeds_and_keeps_the_chunks(database, tmp_path: Path):
@@ -253,3 +268,15 @@ def test_a_session_deleted_before_its_job_completes_stays_deleted(database, tmp_
         assert completed(client, headers)["result"]
     assert row(database) is None
     assert chunks(database) == 0
+
+
+def test_stt_timings_and_the_phone_language_reach_memory(database, tmp_path: Path):
+    app = live_app(tmp_path, stt=TimedSpeechToText())
+    with TestClient(app) as client:
+        headers = {**headers_for(app), "X-Speech-Language": "sk"}
+        assert client.post("/jobs", content=session_zip(), headers=headers).status_code == 202
+        completed(client, headers)
+        assert wait_until(lambda: row(database))[5] == "sk"
+        hit = client.post("/ask", json={"question": "Lubomir Skoda"}, headers=headers).json()["hits"][0]
+    assert (hit["start_ms"], hit["end_ms"]) == (0, 9_500), "chunk bounds come from STT, not the manifest"
+    assert hit["timestamps_exact"] is True

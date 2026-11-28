@@ -15,7 +15,7 @@ from typing import Any, Callable
 from fastapi import FastAPI
 
 from wearable_backend.jobs import ValidatedSession
-from wearable_backend.stt import CompletionHook
+from wearable_backend.stt import CompletionHook, Transcript
 
 _LOG = logging.getLogger(__name__)
 
@@ -23,6 +23,8 @@ try:
     from wearable_memory.api import MemoryProvider, MemoryUnavailable, memory_router
     from wearable_memory.database import is_connection_error
     from wearable_memory.indexing import index_completed_session
+    from wearable_memory.transcript import Transcript as MemoryTranscript
+    from wearable_memory.transcript import TranscriptSegment as MemorySegment
 except ModuleNotFoundError as error:
     # Only an absent package means "memory is not part of this deployment". A
     # package that is installed but broken, say with psycopg missing, must fail
@@ -49,9 +51,13 @@ def completion_hook(provider: Any) -> CompletionHook:
     The job is already `completed` when this runs, so nothing here can delay or
     fail the phone's transcript. Outside demo mode, without a configured memory
     database, or for a session the user deleted, it writes nothing.
+
+    STT reports timed segments, so memory stores their timings as exact and can
+    cite them. The language is STT's final answer: the one chosen on the phone,
+    else the detected one; None for a conversation detected per segment.
     """
 
-    def index(session: ValidatedSession, text: str) -> None:
+    def index(session: ValidatedSession, transcript: Transcript) -> None:
         try:
             store = provider.get()
         except MemoryUnavailable:
@@ -61,9 +67,10 @@ def completion_hook(provider: Any) -> CompletionHook:
             outcome = index_completed_session(
                 store,
                 session_id=session.session_id,
-                transcript=text,
+                transcript=to_memory_transcript(transcript),
                 spans=[(segment.start_ms, segment.duration_ms) for segment in session.segments],
                 incomplete=session.incomplete,
+                language=transcript.language,
             )
         except Exception as error:
             if is_connection_error(error):
@@ -74,3 +81,11 @@ def completion_hook(provider: Any) -> CompletionHook:
         )
 
     return index
+
+
+def to_memory_transcript(transcript: Transcript) -> Any:
+    """Converts the STT result into memory's own type; gaps carry no text and are dropped."""
+    return MemoryTranscript(
+        tuple(MemorySegment(segment.start_ms, segment.end_ms, segment.text) for segment in transcript.segments),
+        timestamps_exact=True,
+    )

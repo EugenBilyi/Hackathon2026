@@ -11,7 +11,9 @@ local.properties
 *.keystore
 *.jks
 backend/certs/
+backend/n8n.env
 .env
 .env.*
 !.env.example
 data/
+*.egg-info/
