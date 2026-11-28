@@ -139,6 +139,16 @@ def test_packaged_prompt_is_multilingual() -> None:
     assert "[gap]" in prompt and "Slovak" in prompt
 
 
+def test_prompt_keeps_concrete_actions_without_an_assigned_owner() -> None:
+    prompt = load_prompt()
+
+    assert "even when no owner is assigned" in prompt
+    assert "set owner to null instead of omitting the task" in prompt
+    assert "Do not turn a completed decision, schedule change or event" in prompt
+    assert "A date is a due_date only when it is a deadline for a concrete next step." in prompt
+    assert 'preserve prepositions such as "on Friday" instead of shortening them to "Friday"' in prompt
+
+
 def test_endpoint_returns_enrichment(tmp_path: Path) -> None:
     enricher, _ = make_enricher('{"summary":"Резюме","action_items":[],"topics":["проект"]}')
 
@@ -161,6 +171,32 @@ def test_endpoint_returns_503_for_missing_configuration(tmp_path: Path) -> None:
     assert response.json() == {"detail": "PERUN_API_KEY is required"}
 
 
+@pytest.mark.parametrize(
+    ("configuration", "detail"),
+    [
+        ({"WEARABLE_LLM_BACKEND": "perun", "PERUN_API_KEY": ""}, "PERUN_API_KEY is required"),
+        (
+            {"WEARABLE_LLM_BACKEND": "perun", "PERUN_API_KEY": "test-key", "PERUN_TIMEOUT_SECONDS": "invalid"},
+            "PERUN_TIMEOUT_SECONDS must be a number",
+        ),
+    ],
+)
+def test_endpoint_returns_503_for_invalid_environment_configuration(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    configuration: dict[str, str],
+    detail: str,
+) -> None:
+    monkeypatch.setattr("wearable_backend.llm.config.load_backend_dotenv", lambda: None)
+    for name, value in configuration.items():
+        monkeypatch.setenv(name, value)
+
+    response = post_enrich(create_app(tmp_path / "jobs.db"), {"transcript": "Текст"})
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": detail}
+
+
 def test_endpoint_returns_502_for_provider_failure(tmp_path: Path) -> None:
     class FailingProvider:
         model = "test-model"
@@ -169,6 +205,18 @@ def test_endpoint_returns_502_for_provider_failure(tmp_path: Path) -> None:
             raise LlmError("provider unavailable")
 
     response = post_enrich(create_app(tmp_path / "jobs.db", enricher=FailingProvider()), {"transcript": "Текст"})
+
+    assert response.status_code == 502
+    assert response.json() == {"detail": "LLM enrichment failed"}
+
+
+def test_endpoint_returns_502_for_invalid_provider_json(tmp_path: Path) -> None:
+    enricher, _ = make_enricher('{"summary":"missing fields"}')
+
+    response = post_enrich(
+        create_app(tmp_path / "jobs.db", enricher=enricher),
+        {"transcript": "Текст встречи"},
+    )
 
     assert response.status_code == 502
     assert response.json() == {"detail": "LLM enrichment failed"}
