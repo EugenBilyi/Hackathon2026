@@ -13,6 +13,17 @@ wearable-memory-migrate       # reads WEARABLE_MEMORY_DSN; --list shows state wi
 
 `wearable-memory-migrate` applies every `backend/migrations/*.sql` not yet recorded, in filename order, each in its own transaction. It is safe to run repeatedly. An applied migration whose contents changed is refused: add a new file instead of editing one that has run.
 
+## Indexing gate
+
+`MEMORY_DEMO_MODE=1` is required before anything is written to memory: the store refuses to index
+without it, so a server started by accident cannot quietly accumulate conversation text. Deletion
+and search are never gated, because deletion must not depend on configuration.
+
+Embeddings come from `WEARABLE_EMBEDDINGS_BACKEND`. The default, `fake`, produces deterministic
+vectors with no meaning, which is enough to exercise the schema and the SQL offline. A corpus
+indexed that way records the model name `fake-1024`, and searching it with real embeddings is
+refused rather than answered with noise.
+
 ## Wiping
 
 ADR 0040 keeps no backups of this database, so both commands destroy the stored sessions for good.
