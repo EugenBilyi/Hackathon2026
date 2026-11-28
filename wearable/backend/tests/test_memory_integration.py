@@ -232,8 +232,27 @@ def test_a_completed_job_is_registered_and_searchable(database, tmp_path: Path):
         assert hits["hits"][0]["timestamps_exact"] is True
 
 
-def test_enrichment_after_completion_now_succeeds_and_keeps_the_chunks(database, tmp_path: Path):
+CALLBACK_SECRET = "integration-callback-secret"
+
+
+def signed_enrichment(client: TestClient, session_id: str, body: dict, extra_headers=None):
+    """Signs the callback as n8n does, with the secret the backend reads from its environment."""
+    from wearable_memory.signing import sign
+
+    raw = json.dumps(body).encode("utf-8")
+    stamp = str(int(time.time()))
+    headers = {
+        "Content-Type": "application/json",
+        "X-Wearable-Timestamp": stamp,
+        "X-Wearable-Signature": sign(CALLBACK_SECRET, stamp, raw),
+        **(extra_headers or {}),
+    }
+    return client.post(f"/jobs/{session_id}/enrichment", content=raw, headers=headers)
+
+
+def test_enrichment_after_completion_now_succeeds_and_keeps_the_chunks(database, tmp_path: Path, monkeypatch):
     """The loop the earlier steps could not close: completion registers, n8n enriches."""
+    monkeypatch.setenv("WEARABLE_MEMORY_CALLBACK_SECRET", CALLBACK_SECRET)
     app = live_app(tmp_path)
     with TestClient(app) as client:
         headers = headers_for(app)
@@ -241,12 +260,21 @@ def test_enrichment_after_completion_now_succeeds_and_keeps_the_chunks(database,
         completed(client, headers)
         wait_until(lambda: chunks(database))
         before = chunks(database)
-        response = client.post(
-            f"/jobs/{SESSION}/enrichment", json={"summary": "Short test session"}, headers=headers,
-        )
+        response = signed_enrichment(client, SESSION, {"summary": "Short test session"})
         assert response.status_code == 200
         assert response.json()["chunks"] == before
         assert row(database)[4] == "Short test session"
+
+
+def test_the_phone_token_cannot_post_enrichment_through_the_backend(tmp_path: Path, monkeypatch):
+    """The n8n README forbids the phone token as a server secret; the backend enforces it."""
+    monkeypatch.setenv("WEARABLE_MEMORY_CALLBACK_SECRET", CALLBACK_SECRET)
+    app = create_app(tmp_path / "jobs.db", stt=FakeSpeechToText(), memory=Unavailable())
+    with TestClient(app) as client:
+        headers = headers_for(app)
+        assert client.post(f"/jobs/{SESSION}/enrichment", json={"summary": "x"}, headers=headers).status_code == 401
+        # A valid signature gets through to memory, which is unavailable here.
+        assert signed_enrichment(client, SESSION, {"summary": "x"}).status_code == 503
 
 
 def test_outside_demo_mode_the_job_completes_and_nothing_is_indexed(database, tmp_path: Path):

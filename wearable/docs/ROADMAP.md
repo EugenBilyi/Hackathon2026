@@ -147,6 +147,8 @@ What runs where (PERUN API vs our own services): `deployment/supercomputer.md`.
 - Multilingual embedding model served next to the LLM (for example `bge-m3` or `multilingual-e5-large`); chunking about 300–500 tokens with overlap, aligned to segment timestamps.
 - This changes ADR 0020/0021/0025: transcripts are no longer only on the phone and short-lived on the server. Write a new ADR before storing them: what is stored, where, for how long, how a user deletes a session from memory (deleting on the phone must delete chunks and summaries server-side), and that demo data is test recordings only.
 
+Status: implemented in `memory/` (ADR 0041, contract `docs/contracts/memory-v1.md`). PostgreSQL with pgvector, hybrid search with rank fusion over English, Russian, Slovak and Ukrainian, chunking on STT segment boundaries, embedding adapters (fake for offline work, OpenAI-compatible for `bge-m3`), `POST /ask`, `DELETE /sessions/{id}` with tombstones, the n8n callback `POST /jobs/{id}/enrichment` signed with HMAC, and indexing of every completed job with STT's exact timings and language. Indexing is gated on `MEMORY_DEMO_MODE=1`; a demo seed with checked questions is included. Not yet done: measuring retrieval quality and calibrating `max_distance` with the real embedding model (`docs/measurements/rag.md`), and the n8n flows do not call the callback yet.
+
 ### 5.5 Phone and watch UI for the demo
 
 - Phone: summary and action items under each transcript; an "Ask" screen with answers that link to the source session and time.

@@ -14,13 +14,21 @@ import threading
 import uuid
 from typing import Any, Callable
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, model_validator
 
 from wearable_memory.transcript import MAX_SESSION_MS
 from wearable_memory.chunking import chunk_transcript
 from wearable_memory.database import MemoryNotConfigured, is_connection_error
 from wearable_memory.embeddings import EmbeddingError, EmbeddingModelMismatch, default_embedder
+from wearable_memory.signing import (
+    SIGNATURE_HEADER,
+    TIMESTAMP_HEADER,
+    CallbackNotConfigured,
+    CallbackRejected,
+    callback_secret,
+    verify,
+)
 from wearable_memory.store import (
     MAX_COSINE_DISTANCE,
     DemoModeRequired,
@@ -120,10 +128,36 @@ class AskIn(BaseModel):
     max_distance: float | None = Field(default=None, ge=0, le=MAX_COSINE_DISTANCE)
 
 
-def memory_router(require_token: Callable[..., None], provider: MemoryProvider) -> APIRouter:
-    router = APIRouter(dependencies=[Depends(require_token)])
+def memory_router(
+    require_token: Callable[..., None],
+    provider: MemoryProvider,
+    callback_secret_source: Callable[[], str] = callback_secret,
+) -> APIRouter:
+    """Phone endpoints take the phone's bearer token; the n8n callback takes a signature.
 
-    @router.post("/jobs/{job_id}/enrichment")
+    `callback_secret_source` returns the callback secret, read on every request so
+    a rotated secret takes effect without a restart; tests pass their own.
+    """
+    router = APIRouter()
+
+    async def require_signature(request: Request) -> None:
+        try:
+            secret = callback_secret_source()
+        except CallbackNotConfigured as error:
+            _LOG.warning("Enrichment callback refused: no callback secret is configured")
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Callbacks are not configured on this server",
+            ) from error
+        # The body is read here and cached by Starlette, so the route still parses it.
+        body = await request.body()
+        try:
+            verify(secret, request.headers.get(TIMESTAMP_HEADER), request.headers.get(SIGNATURE_HEADER), body)
+        except CallbackRejected as error:
+            _LOG.info("Enrichment callback rejected: %s", error)
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid signature") from error
+
+    @router.post("/jobs/{job_id}/enrichment", dependencies=[Depends(require_signature)])
     def apply_enrichment(job_id: str, body: EnrichmentIn) -> dict[str, object]:
         session_id = _session_id_or_none(job_id)
         if session_id is None:
@@ -161,7 +195,7 @@ def memory_router(require_token: Callable[..., None], provider: MemoryProvider) 
         _LOG.info("Enrichment applied to session %s with %d chunk(s)", session_id, count)
         return {"session_id": session_id, "chunks": count}
 
-    @router.post("/ask")
+    @router.post("/ask", dependencies=[Depends(require_token)])
     def ask(body: AskIn) -> dict[str, object]:
         store = _store(provider)
         try:
@@ -185,7 +219,11 @@ def memory_router(require_token: Callable[..., None], provider: MemoryProvider) 
             ],
         }
 
-    @router.delete("/sessions/{session_id}", status_code=status.HTTP_204_NO_CONTENT)
+    @router.delete(
+        "/sessions/{session_id}",
+        status_code=status.HTTP_204_NO_CONTENT,
+        dependencies=[Depends(require_token)],
+    )
     def delete_session(session_id: str) -> Response:
         normalized = _session_id_or_none(session_id)
         if normalized is None:

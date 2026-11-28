@@ -46,6 +46,7 @@ Memory is optional for the backend. Without the `wearable-memory` package instal
 | `WEARABLE_EMBEDDINGS_URL` | `http` backend | Base URL of an OpenAI-compatible server; the client calls `{URL}/v1/embeddings`. |
 | `WEARABLE_EMBEDDINGS_MODEL` | `http` backend | Default `bge-m3`. The model must return 1024 dimensions or every request is refused. |
 | `WEARABLE_EMBEDDINGS_API_KEY` | `http` backend | Optional; sent as `Authorization: Bearer`. |
+| `WEARABLE_MEMORY_CALLBACK_SECRET` | backend | The secret n8n signs enrichment callbacks with. Must differ from the outgoing webhook secret (`N8N_DEMO_WEBHOOK_SECRET`). Without it the callback answers `503`. Read on every request, so rotating it needs no restart. |
 
 `memory/.env` is not committed. `memory/.env.example` lists every variable.
 
@@ -81,24 +82,45 @@ Nothing is written, and nothing fails, when the server is not in demo mode, when
 
 ### Common rules
 
-- Every endpoint requires `Authorization: Bearer <token>`, the same token the phone uses for `/jobs`. A missing or revoked token is `401`.
+- `/ask` and `DELETE /sessions/{session_id}` are phone endpoints: they require `Authorization: Bearer <token>`, the same token the phone uses for `/jobs`. A missing or revoked token is `401`.
+- The enrichment callback is a server-to-server endpoint: it requires an HMAC signature instead (see below), and the phone token does not open it.
 - Request and response bodies are JSON in UTF-8.
 - Session identifiers are UUIDs. The server normalises them to lowercase with hyphens.
 - Error bodies are `{"detail": "<short reason>"}`. They never contain transcript text.
 
 | Status | Meaning | Client should |
 |---|---|---|
-| `401` | Missing or invalid token | Stop; get a new token |
+| `401` | Phone endpoints: missing or revoked token. Callback: missing, invalid or stale signature | Phone: get a new token. n8n: check the secret and the clock; do not retry blindly |
 | `403` | Enrichment on a server without `MEMORY_DEMO_MODE=1` | Stop; fix server configuration |
 | `404` | Enrichment for an unregistered session or a non-UUID | Not retry blindly; the session must be registered first |
 | `409` | Enrichment for a deleted session | Drop the enrichment; the user deleted it |
 | `422` | Request fails validation (limits below) | Fix the request |
 | `500` | Corpus built with another embedding model (`detail` says re-index), or an unexpected failure | Not retry; tell the operator |
-| `503` | Memory database not configured or unreachable, or embedding service down. Carries `Retry-After: 30` | Retry later |
+| `503` | Memory database not configured or unreachable, embedding service down, or (callback) no callback secret configured. Carries `Retry-After: 30` except for the missing secret | Retry later; for the missing secret, configure the server |
 
 ### `POST /jobs/{session_id}/enrichment`
 
 Called by n8n. Replaces the session's summary, action items, tags and chunks; calling it again with the same body is safe and produces the same state.
+
+**Authentication.** The request is signed with HMAC-SHA256, the same scheme the backend uses for its own webhooks to n8n (`wearable_backend/orchestration/n8n.py`), so n8n needs one signing step for both directions:
+
+```
+X-Wearable-Timestamp: <unix time in seconds>
+X-Wearable-Signature: sha256=<hex of HMAC-SHA256(WEARABLE_MEMORY_CALLBACK_SECRET, timestamp + "." + body)>
+```
+
+The signature covers the exact body bytes as sent. A timestamp more than 300 seconds from the server's clock is refused, so a captured request goes stale; a replay within that window is harmless, because enrichment replaces state and the same body gives the same result.
+
+The callback secret must be a different one from the outgoing webhook secret. The signature covers the timestamp and the body but not the URL, so with one shared secret a captured backend-to-n8n webhook, which also carries `segments`, could be replayed against this endpoint and overwrite a session's summary.
+
+In Python, the reference implementation is `wearable_memory.signing.sign(secret, timestamp, body)`:
+
+```python
+import hashlib, hmac, json, time
+body = json.dumps(payload).encode("utf-8")
+timestamp = str(int(time.time()))
+signature = "sha256=" + hmac.new(secret.encode(), timestamp.encode() + b"." + body, hashlib.sha256).hexdigest()
+```
 
 | Field | Type | Limits |
 |---|---|---|
@@ -118,8 +140,9 @@ The response's `chunks` is the number of chunks the session holds after the call
 
 ```http
 POST /jobs/5eed0000-0000-4000-8000-000000000003/enrichment
-Authorization: Bearer <token>
 Content-Type: application/json
+X-Wearable-Timestamp: 1764340000
+X-Wearable-Signature: sha256=<computed as above>
 
 {"summary": "Standup moves to Thursday.", "tags": ["standup"],
  "segments": [{"start_ms": 0, "end_ms": 10000, "text": "Standup moved to Thursday"}]}
@@ -297,6 +320,8 @@ Without `WEARABLE_MEMORY_DSN` the database tests are skipped with a pointer to `
 | Symptom | Cause | Fix |
 |---|---|---|
 | Memory endpoints answer `503` with `Memory is not available` | `WEARABLE_MEMORY_DSN` unset, or the database is down | Export the variable; `docker compose ps` should show `(healthy)` |
+| Enrichment answers `401` | Signature missing or wrong, secret differs between n8n and the backend, the body was re-serialised after signing, or the clocks differ by more than 300 s | Sign the exact bytes you send; compare secrets; check NTP |
+| Enrichment answers `503` with `Callbacks are not configured on this server` | `WEARABLE_MEMORY_CALLBACK_SECRET` is unset | Set it on the backend and the same value in n8n |
 | Enrichment answers `403` | Server started without `MEMORY_DEMO_MODE=1` | Restart the backend with it set |
 | Enrichment answers `404` for a real session | The session was never indexed: its job has not completed yet, or completed while the server was not in demo mode or memory was unavailable | Wait for `completed`; check `MEMORY_DEMO_MODE=1` and the backend log line `Memory indexing for job …` |
 | `/ask` answers `500` with a re-index hint | The corpus was built with another embedding model, for example seeded with `fake` and queried with `http` | `wearable-memory-seed --fresh --yes` with the model you will query with |
@@ -309,7 +334,6 @@ Without `WEARABLE_MEMORY_DSN` the database tests are skipped with a pointer to `
 ## Open issues
 
 - **A job that completed while memory was off is never indexed later.** Indexing happens once, at completion. Re-uploading the recording indexes it.
-- **n8n has no way to get a token.** `wearable-admin issue` shows the token only as a QR code for the phone (ADR 0023), which a server-side client cannot scan. For local testing a token can be issued from Python, `TokenStore(Path("data/jobs.db")).issue()[1]`, which prints it once; this is a development workaround, not a decision. A service token for n8n needs its own decision.
 - **`max_distance` is not calibrated** for `bge-m3`; a measurement on the seed set is planned (`docs/measurements/rag.md`).
 - **Slovak and Ukrainian function words are not filtered** from questions; PostgreSQL ships no stop-word list for either.
 

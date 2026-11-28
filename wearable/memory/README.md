@@ -38,6 +38,10 @@ Then run the backend as usual with the same environment.
 
 Embeddings come from `WEARABLE_EMBEDDINGS_BACKEND`. The default, `fake`, produces deterministic vectors with no meaning, enough to exercise the schema and the SQL offline. A corpus indexed that way records the model name `fake-1024`, and searching it with real embeddings is refused rather than answered with noise.
 
+## n8n callback
+
+`POST /jobs/{id}/enrichment` is called by n8n, not the phone, and takes an HMAC signature instead of the phone token: set `WEARABLE_MEMORY_CALLBACK_SECRET` on the backend and the same value in n8n. It must differ from the outgoing webhook secret. The signing scheme is in the contract.
+
 ## Tests
 
 ```sh
