@@ -1,6 +1,6 @@
-# Memory database for the stage 5 demo pipeline (ADR 0038).
+# Memory database for the stage 5 demo pipeline (ADR 0040).
 #
-# Deliberately absent: any backup, dump or snapshot service. ADR 0038 forbids
+# Deliberately absent: any backup, dump or snapshot service. ADR 0040 forbids
 # backups of this database for the demo, because a backup would hold conversation
 # text that `DELETE /sessions/{id}` cannot reach.
 #

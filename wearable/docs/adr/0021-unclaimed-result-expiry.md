@@ -1,6 +1,6 @@
 # ADR 0021: Retention period for an unclaimed result
 
-- Status: accepted; partially superseded by ADR 0038 (pending its acceptance)
+- Status: accepted; partially superseded by ADR 0040 (pending its acceptance)
 - Scope: server transcription text and analysis result
 
 ## Context

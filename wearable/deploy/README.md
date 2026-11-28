@@ -1,6 +1,6 @@
 # Deployment for the demo pipeline
 
-Covers the memory database from ADR 0038. The backend, STT and LLM hosts are not started from here.
+Covers the memory database from ADR 0040. The backend, STT and LLM hosts are not started from here.
 
 ## Memory database
 
@@ -15,7 +15,7 @@ wearable-memory-migrate       # reads WEARABLE_MEMORY_DSN; --list shows state wi
 
 ## Wiping
 
-ADR 0038 keeps no backups of this database, so both commands destroy the stored sessions for good.
+ADR 0040 keeps no backups of this database, so both commands destroy the stored sessions for good.
 
 ```sh
 wearable-memory-wipe --yes    # drops the schema, container keeps running

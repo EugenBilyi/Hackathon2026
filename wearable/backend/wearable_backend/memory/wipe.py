@@ -27,7 +27,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="wearable-memory-wipe",
         description=(
-            "Drop all session memory (ADR 0038). Use after a demo, or when a phone was "
+            "Drop all session memory (ADR 0040). Use after a demo, or when a phone was "
             "lost or reinstalled and can no longer delete its own sessions. "
             "Removing the compose volume (docker compose down -v) does the same for a "
             "container that is being torn down."

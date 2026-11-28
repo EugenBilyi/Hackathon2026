@@ -1,4 +1,4 @@
--- Migration 001: session memory for the demo pipeline (ADR 0038).
+-- Migration 001: session memory for the demo pipeline (ADR 0040).
 --
 -- Holds session metadata, enrichment results and text chunks with embeddings.
 -- It never holds audio, in any form, including converted or derived audio.
@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS sessions (
     summary          text,
     action_items     jsonb,
     tags             text[],
-    -- No default on purpose (ADR 0038): an unmarked row must be an error, not
+    -- No default on purpose (ADR 0040): an unmarked row must be an error, not
     -- a silent assumption about what was indexed.
     is_test_data     boolean NOT NULL,
     created_at       timestamptz NOT NULL DEFAULT now()

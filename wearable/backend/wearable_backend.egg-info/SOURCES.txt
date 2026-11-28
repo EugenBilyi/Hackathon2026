@@ -11,3 +11,7 @@ wearable_backend.egg-info/dependency_links.txt
 wearable_backend.egg-info/entry_points.txt
 wearable_backend.egg-info/requires.txt
 wearable_backend.egg-info/top_level.txt
+wearable_backend/memory/__init__.py
+wearable_backend/memory/database.py
+wearable_backend/memory/migrate.py
+wearable_backend/memory/wipe.py

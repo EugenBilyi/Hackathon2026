@@ -1,4 +1,4 @@
-# ADR 0038: Server-side session memory for the demo pipeline
+# ADR 0040: Server-side session memory for the demo pipeline
 
 - Status: Proposed (demo pipeline, test recordings only). Becomes Accepted when all items in Verification are checked.
 - Date: 2026-11-28
