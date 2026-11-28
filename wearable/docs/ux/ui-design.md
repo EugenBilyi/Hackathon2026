@@ -51,6 +51,11 @@ Existing installs with a watch and a server skip the wizard.
 - Pending: a card that explains the state (transcribing / waiting for server / needs a server) with Retry now.
 - Ready: selectable transcript text; `[gap]` from the server is shown as an italic "[missing audio]" note, with an explanation card for partly recorded sessions; a note that audio was deleted from the phone.
 
+### Summary (ADR 0044)
+
+- When the backend enriches transcripts, the conversation card shows the summary instead of the transcript opening, plus "2 action items · topic, topic".
+- The conversation screen shows, above the transcript: a summary card, action items (text; owner · deadline · "at 1:23" when spoken) and topic chips. While the LLM works: "Preparing a summary and action items…"; if it failed: a quiet note, the transcript stays. Copy and share put the summary and action items before the transcript.
+
 ### Ask
 
 - Search across all transcripts on the phone: all words must match, case- and accent-insensitive (Slovak `á` = `a`, Russian `ё` = `е`), snippet around the first match with highlighted words and a match count; tap opens the conversation.
@@ -62,7 +67,7 @@ Watch (status, Allow / Reconnect, set up a watch), Transcription (spoken languag
 
 ## Not in this iteration
 
-- LLM summaries and action items under transcripts, and the watch "Summary ready" notification (PERUN `/enrich` exists on the backend; phone integration and storage are the next step).
+- The watch "Summary ready" notification with the first action item (needs text in the BLE `TranscriptReady` message, i.e. a protocol change).
 - Natural-language answers in Ask (needs RAG, 5.4).
 - Localization other than English.
 - Speaker labels (5.1b deferred).

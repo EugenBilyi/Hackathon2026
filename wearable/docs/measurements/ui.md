@@ -35,6 +35,10 @@ The second (4 s) recording was saved on the watch and picked by auto-send, but n
 - Added on the phone: `onServiceChanged` handling and a 30 s idle keepalive (`StartTransfer`); a rejected keepalive restarts the link.
 - Verified: watch app force-stopped and reopened at 21:14:51 with the phone untouched; the new process dropped the inherited link (21:14:53) and both sides showed connected again within about a minute (watch "Phone connected" at 21:16). Before the fix the same situation never recovered.
 
+## Automatic enrichment (ADR 0044)
+
+Backend with `WEARABLE_ENRICHMENT=fake`, Faster-Whisper `large-v3-turbo`. A 15.6 s Russian recording on the watch went through auto-send, STT (9.0 s), enrichment and ACK without any tap; the server log shows `Enriched job … 0 action items, 1 topics` before the phone's ACK. On the phone the conversation card shows the summary instead of the transcript opening, with the topic below it; the conversation screen shows the Summary card, the topic chip, a "Transcript" heading and the transcript. The fake provider answers instantly, so the phone never saw `pending` on this run; the pending path (transcript shown, no ACK, audio kept until the summary) is covered by the instrumented test and backend tests. A real PERUN run needs `PERUN_API_KEY` in `backend/.env` and `WEARABLE_ENRICHMENT=auto`.
+
 ## Why wireless adb to the watch keeps dropping
 
 Not caused by the app. The watch's logs show two triggers:

@@ -45,6 +45,16 @@
     <string name="empty_body_ready">Tap the record button on your watch. When you stop, the recording comes here and turns into text.</string>
     <string name="new_recording">New recording</string>
     <string name="no_speech">No speech detected</string>
+    <string name="summary">Summary</string>
+    <string name="action_items">Action items</string>
+    <string name="action_at">at %1$s</string>
+    <string name="summarizing">Summarizing…</string>
+    <string name="summarizing_long">Preparing a summary and action items…</string>
+    <string name="summary_unavailable">A summary is not available for this conversation.</string>
+    <plurals name="action_items_count">
+        <item quantity="one">%1$d action item</item>
+        <item quantity="other">%1$d action items</item>
+    </plurals>
     <string name="no_speech_body">The recording was too quiet or had no words. Try holding the watch closer when you speak.</string>
     <string name="stage_ready">Ready</string>
     <string name="stage_incomplete">Partly recorded</string>

@@ -7,7 +7,15 @@ import java.net.URI
 import java.util.UUID
 import javax.net.ssl.HttpsURLConnection
 
-internal data class JobResult(val status: String, val incomplete: Boolean, val transcript: String?)
+internal data class JobResult(
+    val status: String,
+    val incomplete: Boolean,
+    val transcript: String?,
+    /** pending, completed, failed, skipped, disabled; null from servers without enrichment. */
+    val enrichmentStatus: String? = null,
+    /** Enrichment JSON object (summary, action_items, topics) as text. */
+    val enrichment: String? = null,
+)
 
 internal class UnauthorizedException : IOException("Server token rejected")
 
@@ -47,7 +55,9 @@ internal class HttpsJobsApi(
         val json = request("GET", "jobs/$jobId", null, 200) ?: return null
         require(UUID.fromString(json.getString("job_id")) == jobId) { "Wrong job response" }
         return JobResult(json.getString("status"), json.getBoolean("incomplete"),
-            if (json.isNull("result")) null else json.getString("result"))
+            if (json.isNull("result")) null else json.getString("result"),
+            if (json.isNull("enrichment_status")) null else json.optString("enrichment_status").ifBlank { null },
+            json.optJSONObject("enrichment")?.toString())
     }
 
     override fun acknowledge(jobId: UUID): Boolean = request("POST", "jobs/$jobId/ack", null, 204) != null
@@ -97,9 +107,22 @@ internal class HttpsJobsApi(
 }
 
 internal class BackendSync(private val store: PhoneQueueStore, private val jobs: JobsApi) {
-    /** Returns the saved transcript, or null while the server is still working on the session. */
+    /**
+     * Returns the transcript once the session is finished on the server, or null while the server is
+     * still working on it. The transcript is saved (and shown) as soon as it exists; the job is
+     * acknowledged only when enrichment reached a final state, because the ACK deletes it on the server.
+     */
     fun sync(sessionId: UUID): String? {
         store.transcript(sessionId)?.let { saved ->
+            if (store.enrichment(sessionId)?.first == PENDING) {
+                val result = jobs.result(sessionId)
+                when {
+                    // The server lost the job (expired or restarted); the transcript is safe here.
+                    result == null -> store.saveEnrichment(sessionId, FAILED, null)
+                    result.enrichmentStatus == PENDING -> return null
+                    else -> store.saveEnrichment(sessionId, result.enrichmentStatus ?: NONE, result.enrichment)
+                }
+            }
             jobs.acknowledge(sessionId)
             store.markAcknowledged(sessionId)
             store.releaseAudio(sessionId)
@@ -114,6 +137,8 @@ internal class BackendSync(private val store: PhoneQueueStore, private val jobs:
         // Silence gives an empty transcript; store a marker so the session completes instead of retrying forever.
         val transcript = result.transcript?.ifBlank { NO_SPEECH } ?: return null
         store.saveTranscript(sessionId, transcript, result.incomplete)
+        store.saveEnrichment(sessionId, result.enrichmentStatus ?: NONE, result.enrichment)
+        if (result.enrichmentStatus == PENDING) return null
         jobs.acknowledge(sessionId)
         store.markAcknowledged(sessionId)
         store.releaseAudio(sessionId)
@@ -123,6 +148,10 @@ internal class BackendSync(private val store: PhoneQueueStore, private val jobs:
     companion object {
         /** Stored when the server found no speech; shown by the UI as a localized note. */
         const val NO_SPEECH = "[no speech]"
+        const val PENDING = "pending"
+        const val FAILED = "failed"
+        /** The server does not support enrichment. */
+        const val NONE = "none"
         private val RESUBMIT = setOf("interrupted", "failed", "expired")
     }
 }

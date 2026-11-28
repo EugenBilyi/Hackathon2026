@@ -73,3 +73,4 @@ For local development the server HTTPS certificate may be self-signed, but Andro
 - [0041: tracked n8n configuration and local .env](adr/0041-n8n-env-configuration.md)
 - [0042: single n8n server profile](adr/0042-single-n8n-server.md)
 - [0043: automatic sending from the watch and reconnection on the phone](adr/0043-auto-send-and-reconnect.md)
+- [0044: automatic enrichment after STT, delivered with the job result](adr/0044-automatic-enrichment-after-stt.md)

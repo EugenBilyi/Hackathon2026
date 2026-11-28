@@ -40,3 +40,5 @@ STT (ADR 0039) produces transcripts in English, Ukrainian, Russian and Slovak, s
 - Pending: `wearable-llm-bench` on `docs/LLM/fixtures/` with prompt v2 in all four languages, a long transcript from a real STT session, and the same fixtures through the local fallback; results in `measurements/llm.md`.
 - A failed LLM call leaves an existing STT transcript and job result intact.
 - No source, documentation or example file committed to Git contains a real API key. `backend/.env` is ignored.
+
+**Update (ADR 0044):** enrichment now also runs automatically after STT when `WEARABLE_ENRICHMENT=auto`; it is stored with the job until the phone acknowledges it and shown on the phone above the transcript. `POST /enrich` stays as the stateless entry point.

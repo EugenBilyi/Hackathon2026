@@ -132,6 +132,7 @@ Install `ffmpeg` on the backend host (Ubuntu/Debian: `sudo apt install ffmpeg`).
 | `X-Speech-Language` header | — | sent by the phone's **Language** setting; overrides detection for that upload |
 | `WEARABLE_STT_PROMPT` | — | names and terms that help recognition |
 | `WEARABLE_STT_URL` / `WEARABLE_STT_API_KEY` | — | remote server base URL (`https://` or loopback tunnel) and its key |
+| `WEARABLE_ENRICHMENT` / `WEARABLE_ENRICHMENT_TIMEOUT` | `off` / `45` | automatic summary after STT: `auto` (PERUN or the local LLM from `backend/.env`), `fake` (test data, no network); the phone shows the transcript first and the summary when ready (ADR 0044) |
 
 The model is downloaded from Hugging Face on first start (`large-v3-turbo` ≈ 1.6 GB). From the backend directory:
 

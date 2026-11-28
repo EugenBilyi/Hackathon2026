@@ -83,6 +83,32 @@ internal class AppSettings(context: Context) {
     }
 }
 
+data class ActionItem(val text: String, val owner: String?, val dueDate: String?, val startMs: Long?)
+
+/** LLM enrichment of a transcript (ADR 0038, 0044). */
+data class Summary(val summary: String, val actionItems: List<ActionItem>, val topics: List<String>) {
+    companion object {
+        fun parse(json: String?): Summary? = runCatching {
+            val root = JSONObject(json ?: return null)
+            val items = root.optJSONArray("action_items")
+            val topics = root.optJSONArray("topics")
+            Summary(
+                summary = root.getString("summary").trim(),
+                actionItems = (0 until (items?.length() ?: 0)).map { index ->
+                    val item = items!!.getJSONObject(index)
+                    ActionItem(
+                        text = item.getString("text").trim(),
+                        owner = item.optString("owner").takeIf { !item.isNull("owner") && it.isNotBlank() },
+                        dueDate = item.optString("due_date").takeIf { !item.isNull("due_date") && it.isNotBlank() },
+                        startMs = if (item.isNull("start_ms")) null else item.optLong("start_ms"),
+                    )
+                },
+                topics = (0 until (topics?.length() ?: 0)).map { topics!!.getString(it).trim() }.filter { it.isNotEmpty() },
+            ).takeIf { it.summary.isNotEmpty() }
+        }.getOrNull()
+    }
+}
+
 /** One recording as shown in the app. */
 data class Conversation(
     val id: UUID,
@@ -93,6 +119,9 @@ data class Conversation(
     val incomplete: Boolean,
     /** The server confirmed the transcript and the audio was released on the phone. */
     val released: Boolean,
+    /** pending, completed, failed, skipped, disabled, none (old server), or null (saved before enrichment). */
+    val enrichmentStatus: String? = null,
+    val summary: Summary? = null,
 )
 
 internal object Conversations {
@@ -127,6 +156,8 @@ internal object Conversations {
             transcript = store.transcript(id),
             incomplete = store.transcriptIncomplete(id) ?: (json?.optBoolean("incomplete") == true),
             released = store.isReleased(id),
+            enrichmentStatus = store.enrichment(id)?.first,
+            summary = Summary.parse(store.enrichment(id)?.second),
         )
     }
 }

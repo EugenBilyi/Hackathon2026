@@ -161,6 +161,15 @@ internal class PhoneQueueStore(context: Context, private val maxBytes: Long = MA
 
     fun transcriptIncomplete(sessionId: UUID): Boolean? = database.transcriptIncomplete(sessionId)
 
+    /** Stores the server's enrichment state; [enrichment] is the JSON object or null. */
+    fun saveEnrichment(sessionId: UUID, status: String, enrichment: String?) {
+        require(enrichment == null || enrichment.length <= 1_000_000) { "Enrichment too large" }
+        database.saveEnrichment(sessionId, status, enrichment)
+    }
+
+    /** (status, JSON) for a saved transcript, or null when there is no transcript yet. */
+    fun enrichment(sessionId: UUID): Pair<String?, String?>? = database.enrichment(sessionId)
+
     fun markAcknowledged(sessionId: UUID) = database.markAcknowledged(sessionId)
 
     fun isReleased(sessionId: UUID): Boolean = database.isAcknowledged(sessionId)
@@ -223,12 +232,12 @@ internal class PhoneQueueStore(context: Context, private val maxBytes: Long = MA
 
     private data class Entry(val sessionId: String, val index: Int, val durationMs: Int, val hash: String, val fileName: String)
 
-    private class QueueDatabase(context: Context) : SQLiteOpenHelper(context, "pending-audio.db", null, 5) {
+    private class QueueDatabase(context: Context) : SQLiteOpenHelper(context, "pending-audio.db", null, 6) {
         override fun onCreate(database: SQLiteDatabase) {
             database.execSQL(
                 "CREATE TABLE segments(session_id TEXT NOT NULL, segment_index INTEGER NOT NULL, hash TEXT NOT NULL, size INTEGER NOT NULL, file_name TEXT NOT NULL, duration_ms INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(session_id, segment_index))",
             )
-            database.execSQL("CREATE TABLE transcripts(session_id TEXT PRIMARY KEY, result TEXT NOT NULL, incomplete INTEGER NOT NULL, acknowledged INTEGER NOT NULL DEFAULT 0, watch_notified INTEGER NOT NULL DEFAULT 0)")
+            database.execSQL("CREATE TABLE transcripts(session_id TEXT PRIMARY KEY, result TEXT NOT NULL, incomplete INTEGER NOT NULL, acknowledged INTEGER NOT NULL DEFAULT 0, watch_notified INTEGER NOT NULL DEFAULT 0, enrichment_status TEXT, enrichment TEXT)")
         }
 
         override fun onUpgrade(database: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -236,6 +245,11 @@ internal class PhoneQueueStore(context: Context, private val maxBytes: Long = MA
             if (oldVersion < 3) database.execSQL("CREATE TABLE transcripts(session_id TEXT PRIMARY KEY, result TEXT NOT NULL, incomplete INTEGER NOT NULL)")
             if (oldVersion < 4) database.execSQL("ALTER TABLE transcripts ADD COLUMN acknowledged INTEGER NOT NULL DEFAULT 0")
             if (oldVersion < 5) database.execSQL("ALTER TABLE transcripts ADD COLUMN watch_notified INTEGER NOT NULL DEFAULT 0")
+            if (oldVersion < 6) {
+                // NULL status = saved before enrichment existed; treated as final.
+                database.execSQL("ALTER TABLE transcripts ADD COLUMN enrichment_status TEXT")
+                database.execSQL("ALTER TABLE transcripts ADD COLUMN enrichment TEXT")
+            }
         }
 
         fun find(sessionId: UUID, index: Int): Entry? = readableDatabase.query(
@@ -300,6 +314,19 @@ internal class PhoneQueueStore(context: Context, private val maxBytes: Long = MA
         fun transcriptIncomplete(sessionId: UUID): Boolean? = readableDatabase.query("transcripts", arrayOf("incomplete"),
             "session_id = ?", arrayOf(sessionId.toString()), null, null, null).use { cursor ->
             if (cursor.moveToFirst()) cursor.getInt(0) != 0 else null
+        }
+
+        fun saveEnrichment(sessionId: UUID, status: String, enrichment: String?) {
+            check(writableDatabase.update("transcripts", ContentValues().apply {
+                put("enrichment_status", status)
+                put("enrichment", enrichment)
+            }, "session_id = ?", arrayOf(sessionId.toString())) == 1)
+        }
+
+        fun enrichment(sessionId: UUID): Pair<String?, String?>? = readableDatabase.query("transcripts",
+            arrayOf("enrichment_status", "enrichment"), "session_id = ?", arrayOf(sessionId.toString()),
+            null, null, null).use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) to cursor.getString(1) else null
         }
 
         fun markAcknowledged(sessionId: UUID) {

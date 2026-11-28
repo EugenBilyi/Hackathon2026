@@ -53,6 +53,9 @@ class Job:
     status: str
     incomplete: bool
     result: str | None
+    enrichment_status: str | None = None
+    enrichment: str | None = None
+    """Enrichment JSON (summary, action items, topics) while it is waiting for the phone."""
 
 
 def open_database(database_path: Path) -> sqlite3.Connection:
@@ -84,6 +87,12 @@ class JobStore:
             columns = {row[1] for row in self._connection.execute("PRAGMA table_info(jobs)")}
             if "expires_at" not in columns:
                 self._connection.execute("ALTER TABLE jobs ADD COLUMN expires_at INTEGER")
+            if "enrichment_status" not in columns:
+                self._connection.execute("ALTER TABLE jobs ADD COLUMN enrichment_status TEXT")
+            if "enrichment" not in columns:
+                self._connection.execute("ALTER TABLE jobs ADD COLUMN enrichment TEXT")
+            # Enrichment that was running in the previous process will not finish; let the phone move on.
+            self._connection.execute("UPDATE jobs SET enrichment_status = 'failed' WHERE enrichment_status = 'pending'")
             # Audio for queued/processing jobs lived only in the previous process.
             self._connection.execute(
                 "UPDATE jobs SET status = 'interrupted', result = NULL WHERE status IN ('queued', 'processing')",
@@ -109,7 +118,7 @@ class JobStore:
                 INSERT INTO jobs(session_id, status, incomplete, result, acknowledged, expires_at)
                 VALUES (?, 'queued', ?, NULL, 0, NULL)
                 ON CONFLICT(session_id) DO UPDATE SET status = 'queued', incomplete = excluded.incomplete,
-                    result = NULL, acknowledged = 0, expires_at = NULL
+                    result = NULL, acknowledged = 0, expires_at = NULL, enrichment_status = NULL, enrichment = NULL
                 """,
                 (session.session_id, int(session.incomplete)),
             )
@@ -119,8 +128,25 @@ class JobStore:
     def mark_processing(self, session_id: str) -> None:
         self._transition(session_id, "queued", "processing", None)
 
-    def complete(self, session_id: str, result: str) -> None:
-        self._transition(session_id, "processing", "completed", result, int(time.time()) + self._ttl)
+    def complete(self, session_id: str, result: str, enrichment_status: str | None = None) -> None:
+        """Publishes the transcript; enrichment, if any, follows through `finish_enrichment`."""
+        with self._lock:
+            self._connection.execute(
+                "UPDATE jobs SET status = 'completed', result = ?, expires_at = ?, enrichment_status = ?, "
+                "enrichment = NULL WHERE session_id = ? AND status = 'processing'",
+                (result, int(time.time()) + self._ttl, enrichment_status, session_id),
+            )
+            self._connection.commit()
+
+    def finish_enrichment(self, session_id: str, status: str, enrichment: str | None = None) -> None:
+        """Moves a pending enrichment to its final state unless the job was acknowledged or expired meanwhile."""
+        with self._lock:
+            self._connection.execute(
+                "UPDATE jobs SET enrichment_status = ?, enrichment = ? WHERE session_id = ? AND status = 'completed' "
+                "AND acknowledged = 0 AND enrichment_status = 'pending'",
+                (status, enrichment, session_id),
+            )
+            self._connection.commit()
 
     def fail(self, session_id: str) -> None:
         self._transition(session_id, "processing", "failed", None)
@@ -129,11 +155,12 @@ class JobStore:
         with self._lock:
             self._expire_results_locked()
             row = self._connection.execute(
-                "SELECT status, incomplete, result FROM jobs WHERE session_id = ?", (session_id,),
+                "SELECT status, incomplete, result, enrichment_status, enrichment FROM jobs WHERE session_id = ?",
+                (session_id,),
             ).fetchone()
         if row is None:
             return None
-        return Job(str(row[0]), bool(row[1]), row[2])
+        return Job(str(row[0]), bool(row[1]), row[2], row[3], row[4])
 
     def acknowledge(self, session_id: str) -> bool:
         with self._lock:
@@ -144,7 +171,7 @@ class JobStore:
             if row is None or row[0] not in ("completed", "expired"):
                 return False
             self._connection.execute(
-                "UPDATE jobs SET acknowledged = 1, result = NULL WHERE session_id = ?", (session_id,),
+                "UPDATE jobs SET acknowledged = 1, result = NULL, enrichment = NULL WHERE session_id = ?", (session_id,),
             )
             self._connection.commit()
             return True
@@ -165,7 +192,7 @@ class JobStore:
 
     def _expire_results_locked(self) -> None:
         self._connection.execute(
-            "UPDATE jobs SET status = 'expired', result = NULL "
+            "UPDATE jobs SET status = 'expired', result = NULL, enrichment = NULL "
             "WHERE status = 'completed' AND acknowledged = 0 AND expires_at IS NOT NULL AND expires_at <= ?",
             (int(time.time()),),
         )

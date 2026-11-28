@@ -74,11 +74,11 @@ class LlmEnricher:
         self._reasoning_effort = reasoning_effort
 
     @classmethod
-    def from_settings(cls, settings: LlmSettings) -> LlmEnricher:
+    def from_settings(cls, settings: LlmSettings, max_retries: int = 5) -> LlmEnricher:
         client = OpenAI(
             base_url=settings.base_url,
             api_key=settings.api_key,
-            max_retries=5,
+            max_retries=max_retries,
             timeout=settings.timeout_seconds,
         )
         _LOG.info("Using %s LLM at %s, model %s, prompt %s",

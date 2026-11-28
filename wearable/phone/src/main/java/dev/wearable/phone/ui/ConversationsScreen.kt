@@ -192,17 +192,36 @@ private fun ConversationCard(conversation: Conversation, stage: ConversationStag
                 )
             }
             Column(Modifier.weight(1f)) {
-                // Until LLM titles exist, the opening of the transcript is the best title: show it unbroken.
-                val text = conversation.transcript?.let { plainText(it) ?: stringResource(R.string.no_speech) }
+                // The LLM summary is the best title; until it exists, the opening of the transcript.
+                val summary = conversation.summary
+                val text = summary?.summary ?: conversation.transcript?.let { plainText(it) ?: stringResource(R.string.no_speech) }
                 Text(
                     text ?: stringResource(R.string.new_recording),
                     style = if (text == null) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyLarge,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (summary != null && (summary.actionItems.isNotEmpty() || summary.topics.isNotEmpty())) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        listOfNotNull(
+                            summary.actionItems.size.takeIf { it > 0 }?.let {
+                                pluralStringResource(R.plurals.action_items_count, it, it)
+                            },
+                            summary.topics.take(3).joinToString(", ").ifEmpty { null },
+                        ).joinToString(" · "),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
                 if (stage != ConversationStage.Ready) {
                     Spacer(Modifier.height(8.dp))
                     StageBadge(stage)
+                } else if (conversation.enrichmentStatus == SUMMARY_PENDING) {
+                    Spacer(Modifier.height(8.dp))
+                    SummarizingBadge()
                 }
             }
         }
@@ -243,7 +262,7 @@ internal fun ConversationScreen(
                     }
                 },
                 actions = {
-                    val shareable = transcript?.let(::plainText)
+                    val shareable = transcript?.let(::plainText)?.let { text -> shareText(conversation.summary, text) }
                     if (shareable != null) {
                         IconButton(onClick = { actions.copy(shareable) }) {
                             Icon(painterResource(R.drawable.ic_copy), contentDescription = stringResource(R.string.copy))
@@ -297,6 +316,7 @@ internal fun ConversationScreen(
                         tone = Tone.Warning,
                     )
                 }
+                SummarySection(conversation)
                 if (plainText(transcript) == null) {
                     InfoCard(icon = R.drawable.ic_mic, title = stringResource(R.string.no_speech), body = stringResource(R.string.no_speech_body))
                 } else SelectionContainer {

@@ -174,7 +174,9 @@ private fun search(conversations: List<Conversation>, query: String): List<Searc
     val terms = fold(query).split(Regex("\\s+")).filter { it.length >= 2 }
     if (terms.isEmpty()) return emptyList()
     return conversations.mapNotNull { conversation ->
-        val text = conversation.transcript?.let(::plainText) ?: return@mapNotNull null
+        // Summary and action items first, so a match there gives the most useful snippet.
+        val transcript = conversation.transcript?.let(::plainText) ?: return@mapNotNull null
+        val text = listOf(searchableSummary(conversation.summary), transcript).filter { it.isNotBlank() }.joinToString(" · ")
         val folded = fold(text)
         if (folded.length != text.length) return@mapNotNull null
         if (!terms.all { folded.contains(it) }) return@mapNotNull null

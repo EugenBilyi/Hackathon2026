@@ -20,12 +20,16 @@ internal class SyncWorker(context: Context, parameters: WorkerParameters) : Work
         try {
             val sync = BackendSync(store, HttpsJobsApi(config.server, config.token, SpeechLanguageStore(applicationContext).get()))
             var pending = false
+            var summaryPending = false
             var unreachable = false
             var reached = false
             for (sessionId in store.pendingSync()) {
                 if (isStopped) return Result.retry()
                 try {
-                    if (sync.sync(sessionId) == null) pending = true
+                    if (sync.sync(sessionId) == null) {
+                        // Transcript already shown; only the summary is missing: check back soon.
+                        if (store.enrichment(sessionId)?.first == BackendSync.PENDING) summaryPending = true else pending = true
+                    }
                     reached = true
                 } catch (_: UnauthorizedException) {
                     PhoneEvents.serverResult(applicationContext, ServerHealth.Rejected)
@@ -41,7 +45,11 @@ internal class SyncWorker(context: Context, parameters: WorkerParameters) : Work
             }
             PhoneEvents.sessionsChanged()
             PhoneLinkService.active()?.notifyTranscriptsReady()
-            return if (pending) Result.retry() else Result.success()
+            if (summaryPending && !pending) {
+                schedule(applicationContext, SUMMARY_POLL_SECONDS)
+                return Result.success()
+            }
+            return if (pending || summaryPending) Result.retry() else Result.success()
         } finally {
             store.close()
         }
@@ -50,8 +58,11 @@ internal class SyncWorker(context: Context, parameters: WorkerParameters) : Work
     companion object {
         private const val NAME = "backend-sync"
 
-        fun schedule(context: Context) {
+        private const val SUMMARY_POLL_SECONDS = 8L
+
+        fun schedule(context: Context, delaySeconds: Long = 0) {
             val request = OneTimeWorkRequest.Builder(SyncWorker::class.java)
+                .setInitialDelay(delaySeconds, TimeUnit.SECONDS)
                 .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build()

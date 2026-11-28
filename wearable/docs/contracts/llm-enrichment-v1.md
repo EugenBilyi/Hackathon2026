@@ -161,13 +161,32 @@ The fixtures in [fixtures/](../LLM/fixtures/) are synthetic and contain no priva
 recordings. Quality results and known limitations belong in
 [measurements/llm.md](../measurements/llm.md).
 
-## What this endpoint does not do yet
+## Automatic enrichment in job results (ADR 0044)
+
+With `WEARABLE_ENRICHMENT=auto` (or `fake`) the backend runs the same enrichment
+after STT. `GET /jobs/{id}` then carries it next to the transcript:
+
+```json
+{
+  "job_id": "…",
+  "status": "completed",
+  "incomplete": false,
+  "result": "transcript text",
+  "enrichment_status": "completed",
+  "enrichment": {"summary": "…", "action_items": [], "topics": []}
+}
+```
+
+`enrichment_status`: `pending` (transcript ready, LLM running), `completed`,
+`failed`, `skipped` (no speech), `disabled` (off or no provider). `enrichment`
+is the object from "Successful response" above, or `null`. Clients acknowledge
+the job only when the status is not `pending`; the ACK deletes both fields.
+
+## What this endpoint does not do
 
 - It does not accept audio.
-- It does not start automatically after STT.
-- It does not persist enrichment in the job database.
-- It does not send summary/action items to the phone UI.
+- It does not store anything: `/enrich` is stateless; stored enrichment exists
+  only in job results (above) until the phone acknowledges them.
 
-Those are orchestration and UI work in roadmap 5.2 and 5.5. Only transcript text
-and segment timestamps go to the LLM provider; the backend remains responsible
-for phone authorization and keeps the provider key private.
+Only transcript text and segment timestamps go to the LLM provider; the backend
+remains responsible for phone authorization and keeps the provider key private.
