@@ -1,6 +1,6 @@
 # Wearable MVP implementation plan
 
-Status: working plan. Confirmed product and technical decisions are in `requirements/MVP.md` and `adr/`. The MVP deliverable is a transcript on the phone; LLM, summaries, and vector memory come after it. The owner will add keys for external services later.
+Status: working plan. Confirmed product and technical decisions are in `requirements/MVP.md` and `adr/`. The MVP deliverable is a transcript on the phone; LLM, summaries, and vector memory follow in stage 5 (demo pipeline). The owner will add keys for external services later.
 
 ## Project structure
 
@@ -68,7 +68,7 @@ Update: added a local Faster-Whisper adapter (default `tiny`, CPU, `int8`), sele
 3. Server operations: persistent running (systemd or launchd), a trusted certificate for a permanent address (public CA or a CA profile with a limited lifetime), backups of tokens only, log rotation without transcript text. Keep CA private keys outside the project.
 4. Stage 4: re-verify a real session through local Faster-Whisper on the phone, including normal and incomplete recordings, errors, and audio retention on failure. Separately, before connecting any external STT, decide on the provider, languages, cost, and retention policy; do not treat local Faster-Whisper as confirmation of those external conditions.
 5. MVP trials: daily watch battery drain in standby and while recording, a series of real sessions, scenarios from `requirements/MVP.md` not yet covered by tests; final measurements in `docs/measurements`.
-6. After the MVP (separate agreement): summaries and LLM, long-term memory, PostgreSQL/pgvector.
+6. After the MVP: the demo pipeline in stage 5 below (stronger STT, n8n, LLM on the supercomputer, RAG database).
 
 ## 4. Real transcription and MVP trials
 
@@ -80,7 +80,67 @@ Exit criterion: the full transcript is available on the phone, an incomplete rec
 
 ## After the MVP
 
-Agree separately on summaries/LLM, long-term memory, and PostgreSQL/pgvector; do not add them for the sake of the first transcription. When a trade-off changes, update the requirements with a new ADR including consequences and verification. Group code by lifecycle owner (capture, local queue, BLE, HTTP, processing); introduce an interface only at a platform or external-service boundary. Every buffer, callback, connection, and file must have an owner, a limit, and a release point.
+The demo pipeline for summaries/LLM, long-term memory and pgvector is planned in stage 5; do not add it to the transcription path itself. When a trade-off changes, update the requirements with a new ADR including consequences and verification. Group code by lifecycle owner (capture, local queue, BLE, HTTP, processing); introduce an interface only at a platform or external-service boundary. Every buffer, callback, connection, and file must have an owner, a limit, and a release point.
+
+## 5. Demo pipeline: stronger STT, n8n, LLM and RAG
+
+Goal for the hackathon demo: a recording made on the watch becomes a transcript, a summary with action items, and an entry in searchable memory; the user can ask questions about past conversations from the phone. The capture and delivery path (stages 1–3) stays unchanged; everything new hangs off the backend after a job reaches `completed`.
+
+```
+watch ──BLE──▶ phone ──HTTPS ZIP──▶ backend (FastAPI)
+                                        │ STT (GPU Whisper on the supercomputer)
+                                        ▼
+                                  job completed ──webhook──▶ n8n
+                                                              ├─▶ LLM (supercomputer, OpenAI-compatible API): summary, action items, tags
+                                                              ├─▶ embeddings ──▶ RAG DB (pgvector)
+                                                              └─▶ callback to backend ──▶ phone (summary next to transcript)
+phone "Ask" ──HTTPS──▶ backend /ask ──▶ n8n RAG flow: retrieve top-k chunks ──▶ LLM ──▶ answer with source sessions
+```
+
+### 5.1 STT upgrade
+
+- Make the Faster-Whisper model, device and compute type configurable (`WEARABLE_STT_MODEL`, `WEARABLE_STT_DEVICE`, `WEARABLE_STT_COMPUTE_TYPE`); `tiny` is currently hardcoded in `default_stt()`.
+- Candidates, in order: `large-v3-turbo` on GPU (`cuda`, `float16`) as the default for Russian and mixed-language speech; `large-v3` if quality is not enough; `small`/`medium` int8 on CPU as an offline fallback for the laptop. Distil-Whisper models are English-only and do not fit Russian speech. If a dedicated Russian model is needed, evaluate GigaAM separately behind the same `SpeechToText` interface.
+- Run STT as a separate service on the supercomputer (for example faster-whisper/CTranslate2 or a WhisperX-style server with batched inference and VAD) and add an HTTP `SpeechToText` adapter; the backend keeps the job lifecycle and never stores audio.
+- Transcribe the whole session as one stream (concatenate segments with ffmpeg in memory) instead of segment by segment, so words at 10-second boundaries are not cut and the model keeps context; keep per-segment timestamps for later citations.
+- Fix the temp-WAV deviation from ADR 0020 at the same time: pipe PCM to the model as a numpy array or delete the file in `finally`.
+- Measure on the same set of real watch recordings: WER on a hand-checked sample, real-time factor, GPU memory. Record results in `docs/measurements/stt.md`.
+
+Exit criterion: a 30-minute session is transcribed in under a minute on the supercomputer with visibly better quality than `tiny`; no audio files remain on the STT host.
+
+### 5.2 n8n orchestration
+
+- Self-hosted n8n (Docker) next to the backend; it is the place where post-processing flows are built and changed without redeploying the backend.
+- Backend emits a signed webhook (`HMAC-SHA256` header, shared secret from the environment) on `completed` with `job_id`, `incomplete`, transcript text and segment timestamps. n8n never receives audio.
+- Flow "process transcript": chunk → LLM summary/action items/tags → embeddings → upsert into the RAG DB → callback `POST /jobs/{id}/enrichment` on the backend.
+- Flow "ask": receives the question from the backend, retrieves chunks, calls the LLM, returns the answer with session ids and timestamps.
+- Failures in n8n must not block the transcript: the phone still gets the transcript; the summary appears later or shows "processing failed".
+- Export flows as JSON into `n8n/flows/` in the repository so the demo setup is reproducible.
+
+### 5.3 LLM on the supercomputer
+
+- Serve an open-weights instruction model with good Russian (for example Qwen-family or Llama-family 70B-class, or smaller if the GPU budget requires) through vLLM's OpenAI-compatible API, so n8n and the backend use one standard client and the model can be swapped.
+- Access only through a VPN/SSH tunnel or an authenticated reverse proxy with TLS; no public endpoint. Keys and URLs come from environment variables (`.env`, not committed).
+- Prompts live in the repository (`prompts/`), versioned; outputs are structured JSON (summary, action items with owner/date when stated, topics) validated before saving.
+- Fallback for the demo if the supercomputer is unavailable: a smaller local model (Ollama/llama.cpp) behind the same API.
+
+### 5.4 RAG database
+
+- PostgreSQL with pgvector (already the agreed long-term direction); one table of sessions and one of chunks with `embedding`, `session_id`, `start_ms`/`end_ms`, text. Hybrid search: vector similarity plus PostgreSQL full-text for names and numbers.
+- Multilingual embedding model served next to the LLM (for example `bge-m3` or `multilingual-e5-large`); chunking about 300–500 tokens with overlap, aligned to segment timestamps.
+- This changes ADR 0020/0021/0025: transcripts are no longer only on the phone and short-lived on the server. Write a new ADR before storing them: what is stored, where, for how long, how a user deletes a session from memory (deleting on the phone must delete chunks and summaries server-side), and that demo data is test recordings only.
+
+### 5.5 Phone and watch UI for the demo
+
+- Phone: summary and action items under each transcript; an "Ask" screen with answers that link to the source session and time.
+- Watch: "Summary ready" notification with the first action item.
+
+### Demo checklist
+
+- One script that starts the backend, n8n and the RAG DB (`docker compose`), and documented tunnels to the supercomputer STT/LLM.
+- Backend reachable from the phone without depending on venue Wi-Fi: `adb reverse tcp:8443 tcp:8443` with a certificate that has `127.0.0.1` in SAN, or a stable hostname with a trusted certificate.
+- Pre-seeded memory with several test sessions so the "Ask" demo has something to find; a live recording on stage goes through the full path.
+- Fallbacks: fake STT and a local LLM if the supercomputer is not reachable.
 
 ## Open checks before the corresponding stage
 
