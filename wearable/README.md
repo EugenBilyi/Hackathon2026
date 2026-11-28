@@ -33,7 +33,11 @@ adb install -r phone/build/outputs/apk/androidTest/debug/phone-debug-androidTest
 adb shell am instrument -w dev.wearable.phone.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-First launch: the phone app opens a setup wizard — allow Bluetooth, open Wearable on the watch, tap **Find watch** and **Pair with watch**, confirm the same code on both devices (the secure companion handshake follows automatically), then scan the server's setup QR or enter it manually, and pick the spoken language (choose Slovenčina for Slovak, which Whisper does not detect reliably). After that, tap the record button on the watch; with **Auto-send** on (default), the recording goes to the phone after Stop and is transcribed without further steps. The phone reconnects to the watch by itself (ADR 0040). UI description: `docs/ux/ui-design.md`.
+First launch: the phone app opens a setup wizard — allow Bluetooth, open Wearable on the watch, tap **Find watch** and **Pair with watch**, confirm the same code on both devices (the secure companion handshake follows automatically), then scan the server's setup QR or enter it manually, and pick the spoken language (choose Slovenčina for Slovak, which Whisper does not detect reliably). After that, tap the record button on the watch; with **Auto-send** on (default), the recording goes to the phone after Stop and is transcribed without further steps. The phone reconnects to the watch by itself (ADR 0043). UI description: `docs/ux/ui-design.md`.
+
+## n8n orchestration scaffold
+
+Configuration for one n8n server (`demo`), signed webhook client, inactive workflow skeletons and setup instructions are in [n8n/README.md](n8n/README.md). Automatic transcript delivery, LLM/RAG processing and callbacks are not wired yet.
 
 ## Backend
 
@@ -86,13 +90,32 @@ The server stores job state and short-lived transcripts in `backend/data/jobs.db
 
 ### PERUN LLM integration
 
-Transcript enrichment is isolated in the backend's `wearable_backend.llm` component. It uses
-PERUN's OpenAI-compatible API for a summary, action items and topics, validates the structured
-response, and keeps the API key in the ignored `backend/.env` file.
+Transcript enrichment (summary, action items, topics) lives in `wearable_backend.llm` inside the backend (ADR 0038). Copy `backend/.env.example` to `backend/.env` and set `PERUN_API_KEY`; `.env` is ignored by Git and only the backend holds the key.
 
-Copy `backend/.env.example` to `backend/.env`, set `PERUN_API_KEY`, and run the existing backend.
-After authentication, clients can call `POST /enrich` with a transcript and segment timestamps.
-The component returns validated JSON containing `summary`, `action_items` and `topics`.
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WEARABLE_LLM_BACKEND` | `perun` | `perun` or `local` (demo fallback: Ollama, llama.cpp or another OpenAI-compatible server) |
+| `PERUN_API_KEY` | — | required for `perun` |
+| `PERUN_MODEL` / `PERUN_BASE_URL` | `deepseek-v4.1-flash` / `https://api.telit-hackathon2026.com/v1` | PERUN model and endpoint |
+| `LOCAL_LLM_MODEL` / `LOCAL_LLM_BASE_URL` | `qwen2.5:7b-instruct` / `http://127.0.0.1:11434/v1` | local model and endpoint (`https://` or loopback only) |
+| `PERUN_TIMEOUT_SECONDS` / `LOCAL_LLM_TIMEOUT_SECONDS` | `300` | request timeout |
+
+With a phone token, `POST /enrich` takes the transcript and optional segment times, gaps and language, and returns validated JSON:
+
+```sh
+curl -k https://127.0.0.1:8443/enrich -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+    -d @../docs/LLM/fixtures/ru_meeting.json
+```
+
+(`-k` only for a local self-signed certificate.) `502` means the provider failed or returned invalid JSON, `503` means missing configuration. To check models and prompts without the server or a token (prints latency, tokens and the JSON):
+
+```sh
+.venv/bin/wearable-llm-bench ../docs/LLM/fixtures/*.json
+.venv/bin/wearable-llm-bench --backend local ../docs/LLM/fixtures/*.json   # after: ollama pull qwen2.5:7b-instruct
+```
+
+See [LLM enrichment contract](docs/contracts/llm-enrichment-v1.md) for the complete endpoint contract,
+request fields, examples and error handling.
 
 ### Speech-to-text
 

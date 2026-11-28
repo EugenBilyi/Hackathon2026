@@ -4,7 +4,7 @@ Status: first iteration implemented on 2026-11-28 with Jetpack Compose (Material
 
 ## Principles
 
-1. **One tap to capture.** Recording is the only action that must be fast; everything after Stop happens by itself (auto-send on the watch, auto-reconnect and auto-upload on the phone, ADR 0040).
+1. **One tap to capture.** Recording is the only action that must be fast; everything after Stop happens by itself (auto-send on the watch, auto-reconnect and auto-upload on the phone, ADR 0043).
 2. **Always say where a recording is.** Each recording has one visible state: on the watch (waiting / sending), on the phone (transcribing / waiting for server / needs a server), ready, or partly recorded.
 3. **Problems come with the fix.** Every warning (watch not set up, server offline, access revoked) links to the action that resolves it.
 4. **Privacy is visible.** The app says when audio was deleted and that only text stays; deleting untranscribed audio asks for confirmation and says it cannot be undone (ADR 0005, 0025).

@@ -29,7 +29,7 @@ At the top of this page you see your key, its status, your limits and the usage 
 
 Test in a terminal (macOS, Linux, Git Bash on Windows):
 
-export PERUN_API_KEY="sk-acNSLy66b24HDReW6-3jmg"
+export PERUN_API_KEY="<YOUR PERUN KEY>"
 curl https://api.telit-hackathon2026.com/v1/chat/completions \
   -H "Authorization: Bearer $PERUN_API_KEY" \
   -H "Content-Type: application/json" \
@@ -60,7 +60,7 @@ Without the extension (Custom Endpoint): model picker → Manage Models… → A
 4. OpenCode (terminal coding agent)
 Install OpenCode from opencode.ai.
 Set your key (add it to ~/.zshrc or ~/.bashrc, on Windows setx PERUN_API_KEY "sk-..."):
-export PERUN_API_KEY="sk-acNSLy66b24HDReW6-3jmg"Copy
+export PERUN_API_KEY="<YOUR PERUN KEY>"Copy
 Download opencode.json to ~/.config/opencode/opencode.json:
 mkdir -p ~/.config/opencode
 curl -o ~/.config/opencode/opencode.json https://start.telit-hackathon2026.com/files/opencode.jsonCopy
@@ -74,7 +74,7 @@ Setup (the same for every language)
 Create a .env file in your project (template) and add it to .gitignore:
 
 PERUN_BASE_URL=https://api.telit-hackathon2026.com/v1
-PERUN_API_KEY=sk-acNSLy66b24HDReW6-3jmgCopy
+PERUN_API_KEY="<YOUR PERUN KEY>"
 Every OpenAI library needs just two things: the base URL and the API key. The rest of the code is the same as with OpenAI.
 
 Rust

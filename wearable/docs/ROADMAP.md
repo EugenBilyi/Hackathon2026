@@ -63,7 +63,7 @@ Update: added a local Faster-Whisper adapter (default `tiny`, CPU, `int8`), sele
 
 ## Further work plan
 
-1. Close out the remainder of stage 2: reception with the phone screen locked (manual), lack of space on the watch during transfer, BLE failure mid-segment with a subsequent retry. Automatic sending of completed recordings on connect, with a setting: done in 5.5 (ADR 0040).
+1. Close out the remainder of stage 2: reception with the phone screen locked (manual), lack of space on the watch during transfer, BLE failure mid-segment with a subsequent retry. Automatic sending of completed recordings on connect, with a setting: done in 5.5 (ADR 0043).
 2. Phone UI for the MVP (done in 5.5, `ux/ui-design.md`): a list of sessions with date and duration, transcript view, deletion of a single transcript and of the whole history (ADR 0025), explicit deletion of pending recordings with a warning (ADR 0005), sync status, and a clear error for a revoked token.
 3. Server operations: persistent running (systemd or launchd), a trusted certificate for a permanent address (public CA or a CA profile with a limited lifetime), backups of tokens only, log rotation without transcript text. Keep CA private keys outside the project.
 4. Stage 4: done for normal recordings — real watch sessions in en/uk/ru/sk went through local Faster-Whisper to the phone (`measurements/stt.md`). Still to check on devices: an incomplete recording (`[gap]` marker) and audio retention on an STT failure. Separately, before connecting any external STT, decide on the provider, languages, cost, and retention policy; do not treat local Faster-Whisper as confirmation of those external conditions.
@@ -134,10 +134,17 @@ Notes kept for later: speaker processing is feasible only on the server (one mon
 
 What runs where (PERUN API vs our own services): `deployment/supercomputer.md`.
 
-- For the hackathon, use the PERUN OpenAI-compatible endpoint with the `deepseek-v4.1-flash` model. The integration is a component inside `backend/wearable_backend/llm`, owned by the backend; see ADR 0038.
-- PERUN access is authenticated over HTTPS and the backend is the only component that owns its key. Base URL, key, model and timeout come from environment variables (`backend/.env`, not committed); do not expose the provider key to Android clients or n8n.
-- Prompts live in the backend package (`wearable_backend/llm/prompts/`), versioned; outputs are structured JSON (summary, action items with owner/date when stated, topics) validated before returning or saving.
-- Fallback for the demo if the supercomputer is unavailable: a smaller local model (Ollama/llama.cpp) behind the same API.
+- [x] PERUN OpenAI-compatible API with `deepseek-v4.1-flash` (`PERUN_MODEL`), integrated as `backend/wearable_backend/llm`, owned by the backend; see ADR 0038.
+- [x] Key, base URL, model and timeout from `backend/.env` (not committed); the PERUN key never reaches Android clients or n8n.
+- [x] Authenticated `POST /enrich`: transcript, timed segments, gaps and language in; validated JSON (summary, action items with owner/deadline as spoken, topics) out; `502` on invalid output or provider failure, `503` on missing configuration.
+- [x] Versioned prompt `wearable_backend/llm/prompts/enrichment.v2.txt` for en/uk/ru/sk and mixed speech, `[gap]` markers and prompt-injection resistance.
+- [x] STT hand-off: `EnrichmentRequest.from_transcript()` converts the 5.1 `Transcript` (segments, gaps, language); limits fit a 30-minute session.
+- [x] Fallback: `WEARABLE_LLM_BACKEND=local` switches to a local OpenAI-compatible server (Ollama/llama.cpp) with the same prompt, schema and validation.
+- [x] `wearable-llm-bench` and fixture transcripts (`docs/LLM/fixtures/`) for latency, tokens and quality checks.
+- [x] Real PERUN call verified on the second laptop (`200` with valid JSON, `503`, `502`).
+- [ ] Measure prompt v2 on all fixtures, a long real transcript and the local fallback; record in `measurements/llm.md`, then mark ADR 0038 accepted.
+
+Exit criterion: valid, source-consistent JSON for all fixtures in all four languages through PERUN; a 30-minute transcript fits the limits; the local fallback returns valid JSON for the same fixtures.
 
 ### 5.4 RAG database
 
@@ -148,11 +155,11 @@ What runs where (PERUN API vs our own services): `deployment/supercomputer.md`.
 
 ### 5.5 Phone and watch UI for the demo
 
-Design and screens: `ux/ui-design.md`. Automatic sending and reconnection: ADR 0040.
+Design and screens: `ux/ui-design.md`. Automatic sending and reconnection: ADR 0043.
 
 - [x] Jetpack Compose UI on both devices (Material 3 on the phone, Compose for Wear OS on the watch), English, brand teal.
 - [x] Watch: one-tap record button with time arc against the 30-minute limit, link and transfer status, recordings waiting on the watch with their state, Send/Delete, Auto-send setting.
-- [x] Watch auto-send and phone auto-reconnect (ADR 0040); automatic companion provisioning after pairing.
+- [x] Watch auto-send and phone auto-reconnect (ADR 0043); automatic companion provisioning after pairing.
 - [x] Phone setup wizard: permissions → find, pair and secure the watch → server by QR (Google code scanner) or manually → spoken language.
 - [x] Phone conversations list (grouped by day, state badges, pull to refresh), conversation screen (transcript, gaps, copy/share, retry, delete), settings.
 - [x] Ask screen with accent-insensitive search over transcripts on the phone; natural-language answers wait for RAG (5.4).

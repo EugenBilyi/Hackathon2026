@@ -1,0 +1,57 @@
+{
+  "name": "Wearable - Ask memory (SKELETON)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "wearable-ask",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "ask-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "wearable-ask"
+    },
+    {
+      "parameters": {
+        "errorMessage": "TODO: implement raw-body HMAC verification, schema validation and processing before activation."
+      },
+      "id": "ask-todo",
+      "name": "TODO - verify and implement",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        300,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "TODO - verify and implement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {}
+}

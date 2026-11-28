@@ -1,4 +1,4 @@
-# ADR 0040: Automatic sending from the watch and automatic reconnection on the phone
+# ADR 0043: Automatic sending from the watch and automatic reconnection on the phone
 
 - Status: accepted for the demo (stage 5.5); device verification in `measurements/ui.md`
 - Scope: watch transfer start, phone BLE connection lifecycle

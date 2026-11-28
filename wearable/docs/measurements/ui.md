@@ -1,6 +1,6 @@
 # UI and auto-send checks on devices (stage 5.5)
 
-Date: 2026-11-28. Devices: Pixel 7 (Android 17), Galaxy Watch4 SM-R875F (Wear OS, API 36). Backend: laptop, `large-v3-turbo` CPU, reached from the phone over `adb reverse`. Design: `../ux/ui-design.md`; decision: ADR 0040.
+Date: 2026-11-28. Devices: Pixel 7 (Android 17), Galaxy Watch4 SM-R875F (Wear OS, API 36). Backend: laptop, `large-v3-turbo` CPU, reached from the phone over `adb reverse`. Design: `../ux/ui-design.md`; decision: ADR 0043.
 
 ## Verified
 

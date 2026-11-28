@@ -40,7 +40,7 @@ The backend already supports a remote STT server through an OpenAI-compatible `P
 
 ## What we prepare
 
-- [x] Backend: remote STT adapter, PERUN enrichment component (`wearable_backend.llm`), `.env.example` with PERUN settings.
+- [x] Backend: remote STT adapter, PERUN enrichment component (`wearable_backend.llm`) with a local fallback, `.env.example` with LLM settings, `wearable-llm-bench`.
 - [ ] Add `WEARABLE_STT_*` remote settings to `backend/.env.example` once an STT server exists.
 - [ ] Embedding client for 5.4 through the backend (same key ownership as `/enrich`), model and dimension agreed with the database work.
 - [ ] Smoke test script: `/health`, one transcription, one `/enrich`, one embedding.
