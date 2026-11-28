@@ -93,3 +93,26 @@ The system remains single-user: one token authorizes search and delete across al
 The language decision was verified against `pgvector/pgvector:pg17` rather than taken from documentation. `pg_ts_config` lists no `slovak` entry, `to_tsvector('slovak', ...)` fails with `text search configuration "slovak" does not exist`, and the shipped `tsearch_data` directory contains no Slovak dictionary or stop-word file. The chosen configuration, `simple` plus `unaccent`, matched `Ľubomír Škoda` for the query `Lubomir Skoda`, matched a Russian name and an English word, and tokenized a mixed Russian/Slovak/English chunk. The trade-off was measured on the same instance: the `russian` configuration matches a declined form of a name where the unstemmed configuration does not, which is why morphology is assigned to the vector side. The full schema, both indexes, the generated `tsvector` column and the cascade delete were applied and exercised on that instance with placeholder embeddings.
 
 These checks confirm the schema and the language behaviour only, and they predate the demo-mode gate, the tombstone and the `timestamps_exact` column, none of which have been implemented or exercised. Retrieval quality with a real embedding model, deletion driven from the phone, log hygiene on the serving host, and n8n retention are all unverified and remain in the verification list above.
+
+## Notes after implementation and the merge with main
+
+Added on 2026-11-28, after the record was written and after `main` (multilingual STT, PERUN enrichment, the n8n scaffold) was merged into the implementation branch. The decision above is unchanged; these notes record where the implementation and the surrounding project moved since, so that nobody has to reconstruct it from commits.
+
+- **Number.** This record was drafted as 0038 and renumbered to 0040, then to 0041 because `main` now holds its own ADR 0040 (single n8n server). On `main`, 0038 and 0039 are each used by two records; that is for their authors to settle.
+- **Four languages, not three.** STT supports English, Ukrainian, Russian and Slovak (ADR 0039). Ukrainian is handled like Slovak: PostgreSQL has no stemmer and no stop-word list for it, and `multi` indexes it as it is. Checked on the running database: `ї`, `є`, `ґ` are kept on both sides and match.
+- **STT now returns timed segments.** The consequence above that `SpeechToText` "currently returns a plain string" no longer holds. A completed job stores STT's segment timings as exact (`timestamps_exact: true`) and the language chosen on the phone or detected by STT. The plain-string path remains only as a fallback for an adapter without timings.
+- **Stop words for questions only.** Migration 002 adds `multi_query`, used to parse questions, which drops English and Russian stop words. The index configuration `multi` is unchanged, so the decision of one configuration for the index stands and nothing was re-indexed. Without it, a function word such as `на` matched unrelated chunks, and with fake embeddings, the planned fallback when the embedding host is down, an unrelated session ranked first.
+- **Who creates a session.** The backend registers the session and stores its chunks in one transaction when a job reaches `completed`. The enrichment callback only updates a registered session and never creates one, as decided above. An enrichment without `segments` keeps the existing chunks; an explicit empty list clears them.
+- **Callback authentication.** The enrichment callback is signed with HMAC-SHA256 by n8n, using the same scheme as the backend's outgoing webhooks but a separate secret (`WEARABLE_MEMORY_CALLBACK_SECRET`), and the phone token does not open it. The signature covers the body but not the URL, so a shared secret would let a captured outgoing webhook be replayed against the callback.
+- **Code location.** Session memory is its own project, `wearable/memory`. The backend reaches it only through `wearable_backend/memory_link.py` and runs as the plain MVP without it.
+
+### Verification status
+
+Checked by automated tests against the running database: schema, indexes and cascade delete; diacritic-insensitive matching in all four languages; hybrid ranking; repeated delete answering `204`; enrichment after a delete refused with `409` and writing nothing; indexing refused outside demo mode; no transcript, summary or question text in the backend's logs on success and refusal paths; a search across embedding models refused; no backup service in the demo setup and a wipe leaving no sessions, chunks or tombstones.
+
+Not yet checked, so the status stays Proposed:
+
+- Deletion driven from the phone, including an offline period and a retry. The server side is done; the phone does not call `DELETE /sessions/{id}` yet.
+- n8n holding no transcript text in its execution data.
+- No transcript text in the logs of n8n and of the embedding and LLM host.
+- Retrieval quality with the real embedding model, and the `max_distance` cutoff for it (`docs/measurements/rag.md`).
