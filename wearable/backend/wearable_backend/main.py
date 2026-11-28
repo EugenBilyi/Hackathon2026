@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import dataclasses
+import logging
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -15,6 +18,8 @@ from wearable_backend.jobs import (
 )
 from wearable_backend.stt import JobRunner, SpeechToText, default_stt
 from wearable_backend.tokens import TokenStore
+
+_LANGUAGE = re.compile(r"[a-z]{2,3}")
 
 
 def create_app(
@@ -50,10 +55,14 @@ def create_app(
 
     @app.post("/jobs", status_code=status.HTTP_202_ACCEPTED, dependencies=[Depends(require_token)])
     async def create_job(request: Request) -> dict[str, str]:
+        language = request.headers.get("x-speech-language", "").strip().lower() or None
+        if language is not None and not _LANGUAGE.fullmatch(language):
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid X-Speech-Language")
         try:
             session = validate_session_archive(await _read_archive(request))
         except InvalidSession as error:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
+        session = dataclasses.replace(session, language=language)
         try:
             if store.reserve(session):
                 runner.submit(session)
@@ -98,4 +107,11 @@ async def _read_archive(request: Request) -> bytes:
 
 
 def app() -> FastAPI:
+    # Uvicorn configures only its own loggers; show the STT summary (language, speed, model).
+    package_log = logging.getLogger("wearable_backend")
+    if not package_log.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+        package_log.addHandler(handler)
+        package_log.setLevel(logging.INFO)
     return create_app()

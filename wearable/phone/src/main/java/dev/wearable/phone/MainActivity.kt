@@ -45,6 +45,7 @@ class MainActivity : Activity() {
     private lateinit var pairButton: Button
     private lateinit var provisionButton: Button
     private lateinit var serverConfig: ServerConfigStore
+    private lateinit var languageButton: Button
     private var syncing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -94,7 +95,10 @@ class MainActivity : Activity() {
                 text = getString(R.string.server)
                 setOnClickListener { configureServer() }
             })
+            languageButton = Button(this@MainActivity).apply { setOnClickListener { chooseLanguage() } }
+            addView(languageButton)
         })
+        updateLanguageButton()
         updateScanButton()
         serverConfig = ServerConfigStore(applicationContext)
         if (serverConfig.get() != null) SyncWorker.schedule(applicationContext)
@@ -310,18 +314,40 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun chooseLanguage() {
+        val store = SpeechLanguageStore(applicationContext)
+        val codes = listOf<String?>(null) + SpeechLanguageStore.CODES
+        val labels = resources.getStringArray(R.array.speech_languages)
+        AlertDialog.Builder(this)
+            .setTitle(R.string.speech_language)
+            .setSingleChoiceItems(labels, codes.indexOf(store.get())) { dialog, which ->
+                store.set(codes[which])
+                updateLanguageButton()
+                dialog.dismiss()
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+            .show()
+    }
+
+    private fun updateLanguageButton() {
+        val code = SpeechLanguageStore(applicationContext).get()
+        val labels = resources.getStringArray(R.array.speech_languages)
+        languageButton.text = getString(R.string.speech_language_value, labels[SpeechLanguageStore.CODES.indexOf(code) + 1])
+    }
+
     private fun sync(sessionId: UUID) {
         if (syncing) return
         val config = serverConfig.get() ?: run {
             configureServer(sessionId)
             return
         }
+        val language = SpeechLanguageStore(applicationContext).get()
         syncing = true
         status.text = getString(R.string.sending_session)
         Thread({
             val store = PhoneQueueStore(applicationContext)
             val result = try {
-                runCatching { BackendSync(store, HttpsJobsApi(config.server, config.token)).sync(sessionId) }
+                runCatching { BackendSync(store, HttpsJobsApi(config.server, config.token, language)).sync(sessionId) }
             } finally { store.close() }
             runOnUiThread {
                 syncing = false

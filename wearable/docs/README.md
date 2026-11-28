@@ -8,6 +8,8 @@
 - [Phone ADB baseline snapshot](measurements/phone-baseline.md): Pixel 7 API, BLE, and storage headroom.
 - [Watch recording trials](measurements/watch-recording.md): segmentation, recovery, and battery measurement.
 - [Phone queue checks](measurements/phone-queue.md): temporary file, SHA‑256, SQLite, and segment limit.
+- [Supercomputer deployment plan](deployment/supercomputer.md): which GPU services run there, resources, and questions for the operators.
+- [STT model comparison](measurements/stt.md): speed, language detection and quality of Whisper models on watch recordings.
 
 ## Architecture decisions
 
@@ -60,3 +62,4 @@ For local development the server HTTPS certificate may be self-signed, but Andro
 - [0035: saving the segment before ACK](adr/0035-phone-file-and-ack-lifecycle.md)
 - [0036: BLE v1 message types](adr/0036-ble-protocol-v1-messages.md)
 - [0037: idempotent result ACK](adr/0037-idempotent-result-ack.md)
+- [0038: multilingual Whisper STT (en, uk, ru, sk)](adr/0038-multilingual-whisper-stt.md)
