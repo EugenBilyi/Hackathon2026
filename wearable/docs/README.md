@@ -8,6 +8,8 @@
 - [Phone ADB baseline snapshot](measurements/phone-baseline.md): Pixel 7 API, BLE, and storage headroom.
 - [Watch recording trials](measurements/watch-recording.md): segmentation, recovery, and battery measurement.
 - [Phone queue checks](measurements/phone-queue.md): temporary file, SHA‑256, SQLite, and segment limit.
+- [LLM enrichment checks](measurements/llm.md): PERUN and local fallback on fixture transcripts.
+- [LLM enrichment contract v1](contracts/llm-enrichment-v1.md): `/enrich` request, response and error guide.
 - [Supercomputer (PERUN) plan](deployment/supercomputer.md): what PERUN provides (LLM, embeddings), STT options, and questions for the organizers.
 - [STT model comparison](measurements/stt.md): speed, language detection and quality of Whisper models on watch recordings.
 

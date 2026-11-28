@@ -84,13 +84,32 @@ The server stores job state and short-lived transcripts in `backend/data/jobs.db
 
 ### PERUN LLM integration
 
-Transcript enrichment is isolated in the backend's `wearable_backend.llm` component. It uses
-PERUN's OpenAI-compatible API for a summary, action items and topics, validates the structured
-response, and keeps the API key in the ignored `backend/.env` file.
+Transcript enrichment (summary, action items, topics) lives in `wearable_backend.llm` inside the backend (ADR 0038). Copy `backend/.env.example` to `backend/.env` and set `PERUN_API_KEY`; `.env` is ignored by Git and only the backend holds the key.
 
-Copy `backend/.env.example` to `backend/.env`, set `PERUN_API_KEY`, and run the existing backend.
-After authentication, clients can call `POST /enrich` with a transcript and segment timestamps.
-The component returns validated JSON containing `summary`, `action_items` and `topics`.
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WEARABLE_LLM_BACKEND` | `perun` | `perun` or `local` (demo fallback: Ollama, llama.cpp or another OpenAI-compatible server) |
+| `PERUN_API_KEY` | — | required for `perun` |
+| `PERUN_MODEL` / `PERUN_BASE_URL` | `deepseek-v4.1-flash` / `https://api.telit-hackathon2026.com/v1` | PERUN model and endpoint |
+| `LOCAL_LLM_MODEL` / `LOCAL_LLM_BASE_URL` | `qwen2.5:7b-instruct` / `http://127.0.0.1:11434/v1` | local model and endpoint (`https://` or loopback only) |
+| `PERUN_TIMEOUT_SECONDS` / `LOCAL_LLM_TIMEOUT_SECONDS` | `300` | request timeout |
+
+With a phone token, `POST /enrich` takes the transcript and optional segment times, gaps and language, and returns validated JSON:
+
+```sh
+curl -k https://127.0.0.1:8443/enrich -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' \
+    -d @../docs/LLM/fixtures/ru_meeting.json
+```
+
+(`-k` only for a local self-signed certificate.) `502` means the provider failed or returned invalid JSON, `503` means missing configuration. To check models and prompts without the server or a token (prints latency, tokens and the JSON):
+
+```sh
+.venv/bin/wearable-llm-bench ../docs/LLM/fixtures/*.json
+.venv/bin/wearable-llm-bench --backend local ../docs/LLM/fixtures/*.json   # after: ollama pull qwen2.5:7b-instruct
+```
+
+See [LLM enrichment contract](docs/contracts/llm-enrichment-v1.md) for the complete endpoint contract,
+request fields, examples and error handling.
 
 ### Speech-to-text
 
