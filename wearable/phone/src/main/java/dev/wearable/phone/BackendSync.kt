@@ -1,0 +1,115 @@
+package dev.wearable.phone
+
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.net.URI
+import java.util.UUID
+import javax.net.ssl.HttpsURLConnection
+
+internal data class JobResult(val status: String, val incomplete: Boolean, val transcript: String?)
+
+internal class UnauthorizedException : IOException("Server token rejected")
+
+internal interface JobsApi {
+    fun submit(archive: ByteArray): UUID
+    /** Returns null when the server no longer knows the job. */
+    fun result(jobId: UUID): JobResult?
+    /** Returns false when the server has nothing left to acknowledge. */
+    fun acknowledge(jobId: UUID): Boolean
+}
+
+internal class HttpsJobsApi(endpoint: String, private val token: String) : JobsApi {
+    private val base = URI(endpoint.trim()).also { uri ->
+        require(uri.scheme.equals("https", ignoreCase = true) && uri.host != null && uri.userInfo == null &&
+            uri.query == null && uri.fragment == null && (uri.path.isNullOrEmpty() || uri.path == "/")) {
+            "HTTPS server address required"
+        }
+    }
+
+    init {
+        require(token.isNotBlank() && token.none { it == '\r' || it == '\n' }) { "Invalid API token" }
+    }
+
+    override fun submit(archive: ByteArray): UUID {
+        require(archive.size in 1..(16 * 1024 * 1024))
+        val json = request("POST", "jobs", archive, 202) ?: throw IOException("Server rejected upload")
+        return UUID.fromString(json.getString("job_id"))
+    }
+
+    override fun result(jobId: UUID): JobResult? {
+        val json = request("GET", "jobs/$jobId", null, 200) ?: return null
+        require(UUID.fromString(json.getString("job_id")) == jobId) { "Wrong job response" }
+        return JobResult(json.getString("status"), json.getBoolean("incomplete"),
+            if (json.isNull("result")) null else json.getString("result"))
+    }
+
+    override fun acknowledge(jobId: UUID): Boolean = request("POST", "jobs/$jobId/ack", null, 204) != null
+
+    private fun request(method: String, path: String, body: ByteArray?, expectedCode: Int): JSONObject? {
+        val url = URI("https", null, base.host, base.port, "/$path", null, null).toURL()
+        val connection = url.openConnection() as HttpsURLConnection
+        try {
+            connection.requestMethod = method
+            connection.instanceFollowRedirects = false
+            connection.connectTimeout = 10_000
+            connection.readTimeout = 30_000
+            connection.setRequestProperty("Authorization", "Bearer $token")
+            if (body != null) {
+                connection.setRequestProperty("Content-Type", "application/zip")
+                connection.setFixedLengthStreamingMode(body.size)
+                connection.doOutput = true
+                connection.outputStream.use { it.write(body) }
+            }
+            val code = connection.responseCode
+            if (code == 401) throw UnauthorizedException()
+            if (code == 404 && body == null) return null
+            if (code != expectedCode) throw IOException("Server returned HTTP $code")
+            if (expectedCode == 204) return JSONObject()
+            val output = ByteArrayOutputStream()
+            connection.inputStream.use { input ->
+                val buffer = ByteArray(8_192)
+                while (true) {
+                    val count = input.read(buffer)
+                    if (count < 0) break
+                    if (output.size() + count > 1_048_576) throw IOException("Server response too large")
+                    output.write(buffer, 0, count)
+                }
+            }
+            return JSONObject(output.toString(Charsets.UTF_8.name()))
+        } catch (e: Exception) {
+            android.util.Log.e("WearableSync", "HTTPS request failed: $method $path", e)
+            throw e
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
+
+internal class BackendSync(private val store: PhoneQueueStore, private val jobs: JobsApi) {
+    /** Returns the saved transcript, or null while the server is still working on the session. */
+    fun sync(sessionId: UUID): String? {
+        store.transcript(sessionId)?.let { saved ->
+            jobs.acknowledge(sessionId)
+            store.markAcknowledged(sessionId)
+            store.releaseAudio(sessionId)
+            return saved
+        }
+        var result = jobs.result(sessionId)
+        if (result == null || result.status in RESUBMIT) {
+            require(jobs.submit(store.archive(sessionId)) == sessionId) { "Backend returned a different session" }
+            result = jobs.result(sessionId) ?: return null
+        }
+        if (result.status != "completed") return null
+        val transcript = result.transcript ?: return null
+        store.saveTranscript(sessionId, transcript, result.incomplete)
+        jobs.acknowledge(sessionId)
+        store.markAcknowledged(sessionId)
+        store.releaseAudio(sessionId)
+        return transcript
+    }
+
+    private companion object {
+        val RESUBMIT = setOf("interrupted", "failed", "expired")
+    }
+}

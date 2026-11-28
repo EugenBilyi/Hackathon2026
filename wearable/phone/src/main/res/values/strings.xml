@@ -1,0 +1,37 @@
+<resources>
+    <string name="app_name">Wearable gateway</string>
+    <string name="ready">BLE protocol v%1$d\nReady</string>
+    <string name="find_watch">Find watch</string>
+    <string name="stop_scan">Stop scan</string>
+    <string name="scan_stopped">Scan stopped</string>
+    <string name="pair_watch">Pair watch</string>
+    <string name="provision_companion">Provision companion</string>
+    <string name="sessions">Sessions</string>
+    <string name="server">Server</string>
+    <string name="server_address">HTTPS address</string>
+    <string name="server_token">Access token</string>
+    <string name="server_ready">Server configured</string>
+    <string name="invalid_server">Enter a valid HTTPS address and token</string>
+    <string name="no_ready_sessions">No completed sessions</string>
+    <string name="awaiting_transcript">Awaiting transcript</string>
+    <string name="send_session">Send</string>
+    <string name="sending_session">Sending session</string>
+    <string name="processing_session">Processing</string>
+    <string name="transcript_saved">Transcript saved</string>
+    <string name="incomplete_transcript">Incomplete recording\n\n%1$s</string>
+    <string name="upload_failed">Unable to send session, will retry</string>
+    <string name="token_rejected">Server token rejected, scan a new setup code</string>
+    <string name="confirm_server">Send recordings to %1$s?</string>
+    <string name="session_history">Session history</string>
+    <string name="view_transcript">View transcript</string>
+    <string name="delete_transcript">Delete transcript</string>
+    <string name="delete_session">Delete session</string>
+    <string name="delete_all_history">Delete all history</string>
+    <string name="pending_session">Pending upload</string>
+    <string name="transcript_available">Transcript ready</string>
+    <string name="delete_history_confirm">Delete all stored sessions and transcripts?</string>
+    <string name="delete_session_confirm">Delete this session and its files?</string>
+    <string name="delete_transcript_confirm">Delete transcript and keep audio only until it is acknowledged?</string>
+    <string name="link_channel">Watch link</string>
+    <string name="link_active">Watch link active</string>
+</resources>

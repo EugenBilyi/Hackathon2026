@@ -1,0 +1,17 @@
+.DS_Store
+.gradle/
+.idea/
+.venv/
+**/build/
+**/__pycache__/
+.pytest_cache/
+**/.pytest_cache/
+*.py[cod]
+local.properties
+*.keystore
+*.jks
+backend/certs/
+.env
+.env.*
+!.env.example
+data/
