@@ -1,0 +1,57 @@
+{
+  "name": "Wearable - Process transcript (SKELETON)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "wearable-process-transcript",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "process-transcript-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "wearable-process-transcript"
+    },
+    {
+      "parameters": {
+        "errorMessage": "TODO: implement raw-body HMAC verification, schema validation and processing before activation."
+      },
+      "id": "process-transcript-todo",
+      "name": "TODO - verify and implement",
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        300,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "TODO - verify and implement",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {}
+}

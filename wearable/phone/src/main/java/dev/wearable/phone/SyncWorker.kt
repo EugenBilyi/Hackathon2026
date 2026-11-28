@@ -18,7 +18,7 @@ internal class SyncWorker(context: Context, parameters: WorkerParameters) : Work
         val config = ServerConfigStore(applicationContext).get() ?: return Result.success()
         val store = PhoneQueueStore(applicationContext)
         try {
-            val sync = BackendSync(store, HttpsJobsApi(config.server, config.token))
+            val sync = BackendSync(store, HttpsJobsApi(config.server, config.token, SpeechLanguageStore(applicationContext).get()))
             var pending = false
             for (sessionId in store.pendingSync()) {
                 if (isStopped) return Result.retry()

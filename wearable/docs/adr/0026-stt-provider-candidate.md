@@ -32,3 +32,5 @@ Instead of connecting the external Deepgram service, a local Faster-Whisper adap
 **Verified:** the backend suite of 16 tests passes, and `faster_whisper.audio.decode_audio` decoded WAV with PyAV 15.1.0. **Not confirmed:** successful transcription of a new session from the phone after the dependency update. On error, `JobRunner` writes a traceback to the log, the job remains failed, and a re-upload must not look like an empty finished result.
 
 There is a known deviation from ADR 0020: the WAV is created in the system temp directory and the adapter does not yet delete it explicitly. Do not consider the requirement "audio is not written to disk" confirmed; restrict access to the temp directory and close this deviation before using sensitive recordings.
+
+**Update (ADR 0039):** the first device runs with `tiny` worked end to end but misrecognized many words. The local adapter now transcribes the whole session at once with `large-v3-turbo` by default, restricts language detection to en/uk/ru/sk, and writes no temporary audio; a remote adapter for our own GPU STT server was added. Deepgram stays unused: no audio is sent to a third-party provider.

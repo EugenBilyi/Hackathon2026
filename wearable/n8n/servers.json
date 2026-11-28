@@ -1,0 +1,12 @@
+{
+    "servers":  {
+                    "demo":  {
+                                 "base_url":  "${N8N_DEMO_BASE_URL}",
+                                 "api_key_env":  "N8N_DEMO_API_KEY",
+                                 "webhook_secret_env":  "N8N_DEMO_WEBHOOK_SECRET",
+                                 "transcript_webhook_url":  "${N8N_DEMO_TRANSCRIPT_WEBHOOK_URL}",
+                                 "ask_webhook_url":  "${N8N_DEMO_ASK_WEBHOOK_URL}",
+                                 "timeout_seconds":  10
+                             }
+                }
+}

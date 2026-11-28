@@ -19,7 +19,12 @@ internal interface JobsApi {
     fun acknowledge(jobId: UUID): Boolean
 }
 
-internal class HttpsJobsApi(endpoint: String, private val token: String) : JobsApi {
+internal class HttpsJobsApi(
+    endpoint: String,
+    private val token: String,
+    /** ISO 639-1 code sent as `X-Speech-Language`; null lets the server detect the language. */
+    private val language: String? = null,
+) : JobsApi {
     private val base = URI(endpoint.trim()).also { uri ->
         require(uri.scheme.equals("https", ignoreCase = true) && uri.host != null && uri.userInfo == null &&
             uri.query == null && uri.fragment == null && (uri.path.isNullOrEmpty() || uri.path == "/")) {
@@ -29,6 +34,7 @@ internal class HttpsJobsApi(endpoint: String, private val token: String) : JobsA
 
     init {
         require(token.isNotBlank() && token.none { it == '\r' || it == '\n' }) { "Invalid API token" }
+        require(language == null || language.matches(Regex("[a-z]{2,3}"))) { "Invalid language" }
     }
 
     override fun submit(archive: ByteArray): UUID {
@@ -57,6 +63,7 @@ internal class HttpsJobsApi(endpoint: String, private val token: String) : JobsA
             connection.setRequestProperty("Authorization", "Bearer $token")
             if (body != null) {
                 connection.setRequestProperty("Content-Type", "application/zip")
+                language?.let { connection.setRequestProperty("X-Speech-Language", it) }
                 connection.setFixedLengthStreamingMode(body.size)
                 connection.doOutput = true
                 connection.outputStream.use { it.write(body) }
