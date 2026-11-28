@@ -1,0 +1,33 @@
+# Memory database for the stage 5 demo pipeline (ADR 0038).
+#
+# Deliberately absent: any backup, dump or snapshot service. ADR 0038 forbids
+# backups of this database for the demo, because a backup would hold conversation
+# text that `DELETE /sessions/{id}` cannot reach.
+#
+# The port is bound to the loopback interface only. The backend reaches the
+# database locally; nothing else should.
+
+name: wearable-memory
+
+services:
+  memory-db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_DB: ${MEMORY_DB_NAME:-wearable_memory}
+      POSTGRES_USER: ${MEMORY_DB_USER:-wearable}
+      POSTGRES_PASSWORD: ${MEMORY_DB_PASSWORD:?set MEMORY_DB_PASSWORD in deploy/.env}
+    ports:
+      - "127.0.0.1:${MEMORY_DB_PORT:-5433}:5432"
+    volumes:
+      - memory-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - pg_isready -U ${MEMORY_DB_USER:-wearable} -d ${MEMORY_DB_NAME:-wearable_memory}
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  memory-data:
