@@ -5,12 +5,15 @@ import sys
 
 from wearable_backend.memory.database import MemoryNotConfigured, connection
 
-# Order matters only for readability; CASCADE handles the dependencies.
+# Tables first; then the query configuration before the dictionaries it uses.
 _DROP = (
     "DROP TABLE IF EXISTS chunks CASCADE",
     "DROP TABLE IF EXISTS sessions CASCADE",
     "DROP TABLE IF EXISTS deleted_sessions CASCADE",
     "DROP TABLE IF EXISTS schema_migrations CASCADE",
+    "DROP TEXT SEARCH CONFIGURATION IF EXISTS multi_query",
+    "DROP TEXT SEARCH DICTIONARY IF EXISTS multi_stop_en",
+    "DROP TEXT SEARCH DICTIONARY IF EXISTS multi_stop_ru",
     "DROP TEXT SEARCH CONFIGURATION IF EXISTS multi",
 )
 

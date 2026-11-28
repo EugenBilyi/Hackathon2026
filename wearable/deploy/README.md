@@ -9,7 +9,10 @@ cp .env.example .env          # then set MEMORY_DB_PASSWORD and the password ins
 docker compose up -d          # pgvector/pgvector:pg17, bound to 127.0.0.1 only
 cd ../backend && pip install -e .
 wearable-memory-migrate       # reads WEARABLE_MEMORY_DSN; --list shows state without applying
+wearable-memory-seed          # demo sessions; needs MEMORY_DEMO_MODE=1
 ```
+
+The full reference, including the HTTP API, is `docs/contracts/memory-v1.md`.
 
 `wearable-memory-migrate` applies every `backend/migrations/*.sql` not yet recorded, in filename order, each in its own transaction. It is safe to run repeatedly. An applied migration whose contents changed is refused: add a new file instead of editing one that has run.
 

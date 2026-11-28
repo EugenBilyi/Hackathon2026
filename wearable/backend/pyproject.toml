@@ -19,6 +19,7 @@ dependencies = [
 wearable-admin = "wearable_backend.admin:main"
 wearable-memory-migrate = "wearable_backend.memory.migrate:main"
 wearable-memory-wipe = "wearable_backend.memory.wipe:main"
+wearable-memory-seed = "wearable_backend.memory.seed:main"
 
 [project.optional-dependencies]
 dev = ["httpx>=0.27,<1", "pytest>=8,<10"]

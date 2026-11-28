@@ -106,7 +106,10 @@ class EnrichmentIn(BaseModel):
     # When the segments carry STT timings, n8n says so; otherwise the value the
     # backend recorded at registration stands.
     timestamps_exact: bool | None = None
-    segments: list[SegmentIn] = Field(default_factory=list, max_length=MAX_SEGMENTS)
+    # Absent means "leave the chunks alone"; an explicit [] clears them. With a
+    # plain default of [], a summary-only callback would erase every chunk and
+    # make the session unsearchable without anyone asking for that.
+    segments: list[SegmentIn] | None = Field(default=None, max_length=MAX_SEGMENTS)
 
 
 class AskIn(BaseModel):
@@ -125,11 +128,13 @@ def memory_router(require_token: Callable[..., None], provider: MemoryProvider) 
         session_id = _session_id_or_none(job_id)
         if session_id is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown session")
-        transcript = Transcript(
-            tuple(TranscriptSegment(item.start_ms, item.end_ms, item.text) for item in body.segments),
-            timestamps_exact=bool(body.timestamps_exact),
-        )
-        chunks = chunk_transcript(transcript)
+        chunks = None
+        if body.segments is not None:
+            transcript = Transcript(
+                tuple(TranscriptSegment(item.start_ms, item.end_ms, item.text) for item in body.segments),
+                timestamps_exact=bool(body.timestamps_exact),
+            )
+            chunks = chunk_transcript(transcript)
         store = _store(provider)
         try:
             count = store.apply_enrichment(

@@ -41,9 +41,29 @@ def load(directory: Path) -> tuple[Migration, ...]:
     migrations = []
     for path in files:
         body = path.read_text(encoding="utf-8")
-        checksum = hashlib.sha256(body.encode("utf-8")).hexdigest()
-        migrations.append(Migration(path.name, checksum, body))
+        migrations.append(Migration(path.name, checksum_of(body), body))
     return tuple(migrations)
+
+
+def checksum_of(body: str) -> str:
+    """Hashes the statements, ignoring `--` comments and whitespace.
+
+    Comments carry ADR numbers and explanations, and those change for reasons
+    that leave the schema alone: an ADR renumbered to settle a merge conflict
+    made every database that had applied 001 refuse to migrate. The guard is
+    there to catch schema drift, so it looks only at the SQL.
+    """
+    statements = []
+    for line in body.splitlines():
+        code = line.split("--", 1)[0].strip()
+        if code:
+            statements.append(" ".join(code.split()))
+    return hashlib.sha256("\n".join(statements).encode("utf-8")).hexdigest()
+
+
+def _raw_checksum(body: str) -> str:
+    """The checksum recorded before comments were ignored; still accepted."""
+    return hashlib.sha256(body.encode("utf-8")).hexdigest()
 
 
 def applied(handle: Any) -> dict[str, str]:
@@ -64,11 +84,13 @@ def apply(handle: Any, migrations: tuple[Migration, ...]) -> list[str]:
     already = applied(handle)
     for migration in migrations:
         previous = already.get(migration.filename)
-        if previous is not None and previous != migration.checksum:
-            raise MigrationError(
-                f"{migration.filename} changed after it was applied. "
-                "Add a new migration instead of editing an applied one.",
-            )
+        if previous is None or previous in (migration.checksum, _raw_checksum(migration.statements)):
+            continue
+        raise MigrationError(
+            f"{migration.filename} changed after it was applied. "
+            "Add a new migration instead of editing an applied one. "
+            "A demo database can be reset with wearable-memory-wipe --yes and migrated again.",
+        )
     pending = [migration for migration in migrations if migration.filename not in already]
     for migration in pending:
         try:

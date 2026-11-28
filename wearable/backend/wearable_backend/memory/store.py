@@ -123,7 +123,12 @@ WITH search_query AS (
     -- happens constantly: "zmluve" would not match the recorded "zmluvu". The
     -- query is rewritten to OR and ts_rank_cd then rewards the chunks that match
     -- the most terms. Phrases from quoted input keep their `<->` operator.
-    SELECT replace(websearch_to_tsquery('multi', %(query)s)::text, '&', '|')::tsquery AS tsq
+    --
+    -- The query is parsed with `multi_query`, not the index configuration: it
+    -- drops English and Russian stop words, which would otherwise match nearly
+    -- every chunk and earn unrelated sessions a full-text rank (migration 002).
+    -- Its lexemes for other words are identical to `multi`, so the index holds.
+    SELECT replace(websearch_to_tsquery('multi_query', %(query)s)::text, '&', '|')::tsquery AS tsq
 ), vector_hits AS (
     SELECT id, row_number() OVER (ORDER BY embedding <=> %(vector)s::vector) AS rank
     FROM chunks
@@ -170,7 +175,7 @@ class MemoryStore:
         self._embedder = embedder
         self._connection = connection if connection is not None else connect(dsn)
         self._lock = threading.Lock()
-        self._demo_mode = demo_mode if demo_mode is not None else _demo_mode_from_environment()
+        self._demo_mode = demo_mode if demo_mode is not None else demo_mode_enabled()
 
     @property
     def embedding_model(self) -> str:
@@ -213,14 +218,18 @@ class MemoryStore:
     def apply_enrichment(
         self,
         session_id: str,
-        chunks: Sequence[Chunk],
+        chunks: Sequence[Chunk] | None,
         *,
         summary: str | None = None,
         action_items: Any | None = None,
         tags: Sequence[str] | None = None,
         timestamps_exact: bool | None = None,
     ) -> int:
-        """Attaches enrichment and chunks to a registered session; returns the chunk count.
+        """Attaches enrichment and chunks to a registered session.
+
+        Returns the number of chunks the session holds afterwards. `chunks=None`
+        updates the enrichment fields and leaves existing chunks untouched; an
+        empty sequence clears them.
 
         Never creates a session (ADR 0040): this path is reachable from n8n, so a
         callback for an unknown identifier is refused rather than allowed to
@@ -229,7 +238,7 @@ class MemoryStore:
         conflict, not as an unknown session. Chunks copy the session's language.
         """
         self._require_demo_mode()
-        vectors = self._embed(chunks)
+        vectors = self._embed(chunks) if chunks is not None else ()
         with self._lock:
             try:
                 with self._connection.cursor() as cursor:
@@ -252,12 +261,15 @@ class MemoryStore:
                             session_id,
                         ),
                     )
-                    self._replace_chunks(cursor, session_id, row[0], chunks, vectors)
+                    if chunks is not None:
+                        self._replace_chunks(cursor, session_id, row[0], chunks, vectors)
+                    cursor.execute("SELECT count(*) FROM chunks WHERE session_id = %s", (session_id,))
+                    stored = int(cursor.fetchone()[0])
                 self._connection.commit()
             except Exception:
                 self._connection.rollback()
                 raise
-        return len(chunks)
+        return stored
 
     def upsert_session(self, record: SessionRecord, chunks: Sequence[Chunk]) -> int:
         """Writes a whole session in one transaction; returns the chunk count.
@@ -452,5 +464,6 @@ def _as_vector(values: Sequence[float]) -> str:
     return "[" + ",".join(repr(float(value)) for value in values) + "]"
 
 
-def _demo_mode_from_environment() -> bool:
+def demo_mode_enabled() -> bool:
+    """True only when MEMORY_DEMO_MODE is exactly 1; anything else keeps indexing off."""
     return os.environ.get(DEMO_MODE_VARIABLE, "").strip() == "1"

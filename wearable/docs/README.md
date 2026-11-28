@@ -4,6 +4,7 @@
 - [Implementation plan](ROADMAP.md): stages and exit criteria.
 - [Session manifest contract v1](contracts/session-manifest-v1.md): fields and ZIP validation.
 - [BLE contract v1](contracts/ble-v1.md): metadata/data/ACK frames and MTU limits.
+- [Session memory contract v1](contracts/memory-v1.md): connection, HTTP API, search behaviour, schema, tools and privacy rules for the demo memory (ADR 0040).
 - [Watch ADB baseline snapshot](measurements/watch-baseline.md): actual OS version, battery level, and free space.
 - [Phone ADB baseline snapshot](measurements/phone-baseline.md): Pixel 7 API, BLE, and storage headroom.
 - [Watch recording trials](measurements/watch-recording.md): segmentation, recovery, and battery measurement.

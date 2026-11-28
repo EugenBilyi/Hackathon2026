@@ -200,6 +200,28 @@ def test_enrichment_indexes_a_registered_session(online, clean):
     assert response.json()["chunks"] == rows(clean, "chunks", SESSION) > 0
 
 
+def test_enrichment_without_segments_keeps_the_existing_chunks(online, clean):
+    """A summary-only callback must not make the session unsearchable."""
+    app, client, store = online
+    headers = headers_for(app)
+    store.register_session(record())
+    client.post(f"/jobs/{SESSION}/enrichment", json={"segments": segments()}, headers=headers)
+    before = rows(clean, "chunks", SESSION)
+    response = client.post(f"/jobs/{SESSION}/enrichment", json={"summary": SUMMARY}, headers=headers)
+    assert response.status_code == 200
+    assert response.json()["chunks"] == before == rows(clean, "chunks", SESSION) > 0
+    assert client.post("/ask", json={"question": "Lubomir"}, headers=headers).json()["found"] is True
+
+
+def test_enrichment_with_empty_segments_clears_the_chunks(online, clean):
+    app, client, store = online
+    headers = headers_for(app)
+    store.register_session(record())
+    client.post(f"/jobs/{SESSION}/enrichment", json={"segments": segments()}, headers=headers)
+    response = client.post(f"/jobs/{SESSION}/enrichment", json={"segments": []}, headers=headers)
+    assert response.json()["chunks"] == 0 == rows(clean, "chunks", SESSION)
+
+
 def test_enrichment_never_creates_a_session(online, clean):
     app, client, _ = online
     response = client.post(f"/jobs/{SESSION}/enrichment", json={"segments": segments()}, headers=headers_for(app))
