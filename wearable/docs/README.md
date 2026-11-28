@@ -60,3 +60,4 @@ For local development the server HTTPS certificate may be self-signed, but Andro
 - [0035: saving the segment before ACK](adr/0035-phone-file-and-ack-lifecycle.md)
 - [0036: BLE v1 message types](adr/0036-ble-protocol-v1-messages.md)
 - [0037: idempotent result ACK](adr/0037-idempotent-result-ack.md)
+- [0038: server-side session memory](adr/0038-server-side-session-memory.md)

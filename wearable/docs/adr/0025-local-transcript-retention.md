@@ -1,6 +1,6 @@
 # ADR 0025: Transcript retention on the phone
 
-- Status: accepted
+- Status: accepted; partially superseded by ADR 0038 (pending its acceptance)
 - Scope: finished user-facing results
 
 ## Context

@@ -1,6 +1,6 @@
 # ADR 0020: Audio and result lifecycle on the server
 
-- Status: accepted (result retention period not yet chosen)
+- Status: accepted (result retention period not yet chosen); partially superseded by ADR 0038 (pending its acceptance)
 - Scope: server processing and privacy
 
 ## Context
