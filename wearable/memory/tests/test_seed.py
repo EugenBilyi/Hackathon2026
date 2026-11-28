@@ -6,11 +6,11 @@ from pathlib import Path
 
 import pytest
 
-from wearable_backend.memory.chunking import chunk_transcript
-from wearable_backend.memory.database import DSN_VARIABLE, MemoryNotConfigured, connect
-from wearable_backend.memory.embeddings import FakeEmbedder
-from wearable_backend.memory.seed import DEFAULT_FILE, SeedError, clear, load, main, seed, transcript_of
-from wearable_backend.memory.store import MemoryStore, SessionRecord
+from wearable_memory.chunking import chunk_transcript
+from wearable_memory.database import DSN_VARIABLE, MemoryNotConfigured, connect
+from wearable_memory.embeddings import FakeEmbedder
+from wearable_memory.seed import DEFAULT_FILE, SeedError, clear, load, main, seed, transcript_of
+from wearable_memory.store import MemoryStore, SessionRecord
 
 # --- the seed file itself, no database --------------------------------------------
 
@@ -78,7 +78,7 @@ def test_fresh_requires_yes(capsys):
 @pytest.fixture
 def store():
     if not os.environ.get(DSN_VARIABLE):
-        pytest.skip(f"{DSN_VARIABLE} is not set; see deploy/README.md to start the database")
+        pytest.skip(f"{DSN_VARIABLE} is not set; see memory/README.md to start the database")
     try:
         handle = connect()
     except MemoryNotConfigured as error:

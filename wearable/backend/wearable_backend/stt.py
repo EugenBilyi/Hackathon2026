@@ -127,12 +127,16 @@ def default_stt() -> SpeechToText:
     return FakeSpeechToText()
 
 
+CompletionHook = Callable[[ValidatedSession, str], None]
+
+
 class JobRunner:
     """Runs transcription off the request thread; session audio lives only in this process."""
 
-    def __init__(self, store: JobStore, stt: SpeechToText) -> None:
+    def __init__(self, store: JobStore, stt: SpeechToText, on_completed: CompletionHook | None = None) -> None:
         self._store = store
         self._stt = stt
+        self._on_completed = on_completed
         self._executor = ThreadPoolExecutor(max_workers=MAX_ACTIVE_JOBS, thread_name_prefix="stt")
         self._closed = threading.Event()
 
@@ -154,3 +158,12 @@ class JobRunner:
             self._store.fail(session.session_id)
             return
         self._store.complete(session.session_id, result)
+        if self._on_completed is None:
+            return
+        # Runs after the result is stored, so the phone gets its transcript
+        # whatever the hook does. A failure is logged by class name only: the
+        # hook handles transcript text, and a message could carry it.
+        try:
+            self._on_completed(session, result)
+        except Exception as error:
+            _LOG.warning("Post-completion hook failed for job %s: %s", session.session_id, type(error).__name__)

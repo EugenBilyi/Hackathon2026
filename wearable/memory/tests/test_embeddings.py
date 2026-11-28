@@ -5,8 +5,8 @@ import math
 
 import pytest
 
-from wearable_backend.memory.database import EMBEDDING_DIMENSIONS
-from wearable_backend.memory.embeddings import (
+from wearable_memory.database import EMBEDDING_DIMENSIONS
+from wearable_memory.embeddings import (
     API_KEY_VARIABLE,
     BACKEND_VARIABLE,
     DEFAULT_MODEL,

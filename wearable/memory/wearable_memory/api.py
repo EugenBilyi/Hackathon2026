@@ -17,11 +17,11 @@ from typing import Any, Callable
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from pydantic import BaseModel, Field, model_validator
 
-from wearable_backend.jobs import MAX_SESSION_MS
-from wearable_backend.memory.chunking import chunk_transcript
-from wearable_backend.memory.database import MemoryNotConfigured, is_connection_error
-from wearable_backend.memory.embeddings import EmbeddingError, EmbeddingModelMismatch, default_embedder
-from wearable_backend.memory.store import (
+from wearable_memory.transcript import MAX_SESSION_MS
+from wearable_memory.chunking import chunk_transcript
+from wearable_memory.database import MemoryNotConfigured, is_connection_error
+from wearable_memory.embeddings import EmbeddingError, EmbeddingModelMismatch, default_embedder
+from wearable_memory.store import (
     MAX_COSINE_DISTANCE,
     DemoModeRequired,
     MemoryStore,
@@ -29,7 +29,7 @@ from wearable_backend.memory.store import (
     SessionDeleted,
     SessionNotRegistered,
 )
-from wearable_backend.transcript import Transcript, TranscriptSegment
+from wearable_memory.transcript import Transcript, TranscriptSegment
 
 _LOG = logging.getLogger(__name__)
 

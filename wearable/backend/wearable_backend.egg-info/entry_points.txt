@@ -1,4 +1,2 @@
 [console_scripts]
 wearable-admin = wearable_backend.admin:main
-wearable-memory-migrate = wearable_backend.memory.migrate:main
-wearable-memory-wipe = wearable_backend.memory.wipe:main

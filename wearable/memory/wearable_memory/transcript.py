@@ -3,6 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Sequence
 
+# The 30-minute session limit from ADR 0001. Mirrored here rather than imported
+# from the backend, so this package does not depend on it.
+MAX_SESSION_MS = 30 * 60 * 1000
+
 
 @dataclass(frozen=True)
 class TranscriptSegment:

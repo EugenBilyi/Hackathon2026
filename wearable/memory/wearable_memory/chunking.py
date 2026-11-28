@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from wearable_backend.transcript import Transcript, TranscriptSegment
+from wearable_memory.transcript import Transcript, TranscriptSegment
 
 # A chunk is bounded by characters rather than tokens so that no tokenizer has to
 # be loaded to split text. ADR 0040 targets roughly 300 to 500 tokens per chunk:

@@ -1,6 +1,6 @@
 # Session memory contract, version 1
 
-Session memory stores searchable text from past recordings so the demo can answer questions about earlier conversations. It is a PostgreSQL database with pgvector next to the backend, three HTTP endpoints on the backend, and three command-line tools. Source of the decision: ADR 0040. Scope: the stage 5 demo pipeline, test recordings only.
+Session memory stores searchable text from past recordings so the demo can answer questions about earlier conversations. It is a PostgreSQL database with pgvector, three HTTP endpoints mounted on the backend, and three command-line tools. The code lives in its own project, `wearable/memory` (package `wearable_memory`), separate from the MVP backend. Source of the decision: ADR 0040. Scope: the stage 5 demo pipeline, test recordings only.
 
 Memory never holds audio. It holds session metadata, summaries, action items, tags, and transcript text split into chunks with embeddings.
 
@@ -8,11 +8,12 @@ Memory never holds audio. It holds session metadata, summaries, action items, ta
 
 | Part | Where |
 |---|---|
-| Database | `pgvector/pgvector:pg17`, started by `deploy/docker-compose.yml`, published on `127.0.0.1:5433` only |
-| Schema | `backend/migrations/*.sql`, applied by `wearable-memory-migrate` |
-| HTTP endpoints | `POST /jobs/{session_id}/enrichment`, `POST /ask`, `DELETE /sessions/{session_id}` |
-| Python API | `wearable_backend.memory.store.MemoryStore` |
-| Demo data | `backend/seeds/demo-sessions.json`, loaded by `wearable-memory-seed` |
+| Project | `wearable/memory`: package `wearable_memory`, migrations, seeds, tests, compose |
+| Database | `pgvector/pgvector:pg17`, started by `memory/docker-compose.yml`, published on `127.0.0.1:5433` only |
+| Schema | `memory/migrations/*.sql`, applied by `wearable-memory-migrate` |
+| HTTP endpoints | `POST /jobs/{session_id}/enrichment`, `POST /ask`, `DELETE /sessions/{session_id}`; mounted by `backend/wearable_backend/memory_link.py` |
+| Python API | `wearable_memory.store.MemoryStore` |
+| Demo data | `memory/seeds/demo-sessions.json`, loaded by `wearable-memory-seed` |
 | Full wipe | `wearable-memory-wipe --yes` or `docker compose down -v` |
 
 ## Quick start
@@ -20,18 +21,18 @@ Memory never holds audio. It holds session metadata, summaries, action items, ta
 From an empty machine to a working `/ask`, using the fake embedder (no GPU, no external service):
 
 ```sh
-cd wearable/deploy
+cd wearable/memory
 cp .env.example .env              # set MEMORY_DB_PASSWORD, and the same password inside WEARABLE_MEMORY_DSN
 docker compose up -d              # wait until `docker compose ps` shows (healthy)
-
-cd ../backend
-pip install -e .                  # installs psycopg and the three wearable-memory-* commands
-set -a; . ../deploy/.env; set +a  # or export the variables another way
+pip install -e . -e ../backend    # this package with its three commands, and the backend
+set -a; . ./.env; set +a          # or export the variables another way
 wearable-memory-migrate           # Applied 001_memory.sql, Applied 002_query_stopwords.sql
 wearable-memory-seed              # Seeded 5 of 5 session(s) with embedding model fake-1024.
 ```
 
-Then start the backend as usual (see `wearable/README.md`) with the same environment. Memory endpoints read `WEARABLE_MEMORY_DSN` on first use; the backend still starts and serves `/jobs` without it.
+Then start the backend as usual (see `wearable/README.md`) with the same environment.
+
+Memory is optional for the backend. Without the `wearable-memory` package installed, the memory endpoints are not mounted (`404`) and completed jobs are not indexed; the MVP is otherwise unchanged. With the package installed but `WEARABLE_MEMORY_DSN` unset, the endpoints answer `503` and jobs complete without indexing.
 
 ## Configuration
 
@@ -46,16 +47,35 @@ Then start the backend as usual (see `wearable/README.md`) with the same environ
 | `WEARABLE_EMBEDDINGS_MODEL` | `http` backend | Default `bge-m3`. The model must return 1024 dimensions or every request is refused. |
 | `WEARABLE_EMBEDDINGS_API_KEY` | `http` backend | Optional; sent as `Authorization: Bearer`. |
 
-`deploy/.env` is not committed. `deploy/.env.example` lists every variable.
+`memory/.env` is not committed. `memory/.env.example` lists every variable.
 
 ## Who writes what
 
 A session goes through four calls. Each has one owner.
 
-1. **Register** (backend, when a job reaches `completed`): `MemoryStore.register_session` creates or refreshes the session row from the manifest and STT result: recording time, duration, `incomplete`, detected language, `timestamps_exact`. It does not touch summary, tags or chunks, so a re-run of the job cannot wipe them. **This is the only path that creates a session.** It is not yet called by the backend; see Open issues.
-2. **Enrich** (n8n, after the LLM step): `POST /jobs/{session_id}/enrichment` attaches summary, action items, tags and transcript segments. The backend chunks and embeds the segments itself. Enrichment never creates a session: an unregistered identifier is refused with `404`.
+1. **Register and index** (backend, automatically, right after a job reaches `completed`): the job's transcript is chunked, embedded and stored together with the session row, in one transaction, so a session never appears in search without its text. **This is the only path that creates a session.** It writes what the backend knows and never touches the summary, action items or tags, so a re-uploaded recording that completes again cannot wipe n8n's work. Details below.
+2. **Enrich** (n8n, after the LLM step): `POST /jobs/{session_id}/enrichment` attaches summary, action items, tags and optionally transcript segments. The backend chunks and embeds the segments itself. Enrichment never creates a session: an unregistered identifier is refused with `404`.
 3. **Ask** (phone): `POST /ask` returns the best-matching chunks.
 4. **Delete** (phone, when the user deletes a transcript): `DELETE /sessions/{session_id}` removes the session and its chunks and records a tombstone. A tombstoned session can never be registered or enriched again, so neither a late n8n callback nor a later re-upload of the same recording brings it back.
+
+### What a completed job writes
+
+The backend calls `wearable_memory.indexing.index_completed_session` after the job's result is stored. By then the phone can already fetch its transcript, so indexing can neither delay nor fail it: any error is logged by class name and the job stays `completed`.
+
+| Field | Value | Source |
+|---|---|---|
+| `session_id` | the job's identifier | manifest |
+| `incomplete` | the manifest's flag | manifest |
+| `duration_ms` | end of the last segment | manifest |
+| `recorded_at` | the moment the job completed | server clock. The manifest carries no wall-clock time, so this is an upper bound on when the recording was made, not the recording time itself. |
+| `language` | null | STT does not report it yet (stage 5.1) |
+| `timestamps_exact` | `false` | STT returns plain text until stage 5.1, so the text is spread over the manifest's segments by duration |
+| `is_test_data` | `true` | the policy of demo mode, the only mode that indexes; not a judgement about the audio |
+| chunks | the transcript, chunked and embedded | STT result |
+
+Nothing is written, and nothing fails, when the server is not in demo mode, when `WEARABLE_MEMORY_DSN` is unset or the database is down, or when the session was deleted.
+
+When stage 5.1 makes STT return timed segments, it passes a `Transcript` instead of a string: the same call then stores exact timings and the detected language, with no change on the memory side.
 
 ## HTTP API
 
@@ -215,7 +235,7 @@ Text search: `multi` (index; `simple` plus `unaccent`), `multi_query` (questions
 
 ## Python API
 
-For code inside the backend (`from wearable_backend.memory.store import MemoryStore`). One connection guarded by a lock; safe to share across request threads.
+For code that uses memory directly (`from wearable_memory.store import MemoryStore`). One connection guarded by a lock; safe to share across request threads.
 
 | Method | Does | Raises |
 |---|---|---|
@@ -228,11 +248,11 @@ For code inside the backend (`from wearable_backend.memory.store import MemorySt
 | `search(query, limit=5, candidates=50, rrf_k=60, max_distance=None)` | Hybrid search; returns `SearchHit` tuples | `EmbeddingModelMismatch`, `MixedEmbeddingModels`, `EmbeddingError` |
 | `close()` | Closes the connection | — |
 
-Chunks come from `wearable_backend.memory.chunking.chunk_transcript(transcript)`, which takes a `wearable_backend.transcript.Transcript`. Embeddings are produced before any transaction opens, so a slow embedding host never holds the database.
+Chunks come from `wearable_memory.chunking.chunk_transcript(transcript)`, which takes a `wearable_memory.transcript.Transcript`. Embeddings are produced before any transaction opens, so a slow embedding host never holds the database.
 
 ## Command-line tools
 
-All read `WEARABLE_MEMORY_DSN` or take `--dsn`. Each also runs as `python -m wearable_backend.memory.<name>` if the console script is not installed yet.
+All read `WEARABLE_MEMORY_DSN` or take `--dsn`. Each also runs as `python -m wearable_memory.<name>` if the console script is not installed yet.
 
 | Command | Does |
 |---|---|
@@ -242,9 +262,9 @@ All read `WEARABLE_MEMORY_DSN` or take `--dsn`. Each also runs as `python -m wea
 
 ## Demo data
 
-`backend/seeds/demo-sessions.json` holds invented conversations: Slovak, Russian, English and mixed Slovak/English, one interrupted recording, one with approximate timings. Every identifier starts with `5eed`.
+`memory/seeds/demo-sessions.json` holds invented conversations: Slovak, Russian, English and mixed Slovak/English, one interrupted recording, one with approximate timings. Every identifier starts with `5eed`.
 
-The `questions` array lists demo questions and the session each must find first. A test checks every one of them against the database with fake embeddings, so editing the seed file cannot silently break the demo. To add a session, append it to `sessions` (timezone offset required on `recorded_at`, segments in order without overlap), add a question for it, and run `pytest tests/test_memory_seed.py`.
+The `questions` array lists demo questions and the session each must find first. A test checks every one of them against the database with fake embeddings, so editing the seed file cannot silently break the demo. To add a session, append it to `sessions` (timezone offset required on `recorded_at`, segments in order without overlap), add a question for it, and run `pytest tests/test_seed.py` in `wearable/memory`.
 
 ## Privacy rules
 
@@ -260,12 +280,15 @@ From ADR 0040; each is enforced in code or configuration, not only stated.
 ## Testing
 
 ```sh
-cd wearable/backend
-set -a; . ../deploy/.env; set +a
+cd wearable/memory                # the package on its own
+set -a; . ./.env; set +a
+pytest -q -rs
+
+cd ../backend                     # backend, including its integration with memory
 pytest -q -rs
 ```
 
-Without `WEARABLE_MEMORY_DSN` the database tests are skipped with a pointer to `deploy/README.md`; the rest still run.
+Without `WEARABLE_MEMORY_DSN` the database tests are skipped with a pointer to `memory/README.md`; the rest still run. Without the `wearable-memory` package installed, the backend's memory integration tests are skipped.
 
 **The database tests empty the memory tables.** Running them against the demo database destroys the seeded data. Reseed afterwards with `wearable-memory-seed --fresh --yes`, or point `WEARABLE_MEMORY_DSN` at a separate database while testing.
 
@@ -275,17 +298,18 @@ Without `WEARABLE_MEMORY_DSN` the database tests are skipped with a pointer to `
 |---|---|---|
 | Memory endpoints answer `503` with `Memory is not available` | `WEARABLE_MEMORY_DSN` unset, or the database is down | Export the variable; `docker compose ps` should show `(healthy)` |
 | Enrichment answers `403` | Server started without `MEMORY_DEMO_MODE=1` | Restart the backend with it set |
-| Enrichment answers `404` for a real session | Session was never registered; the backend does not call `register_session` yet | See Open issues; for the demo, seed or register it |
+| Enrichment answers `404` for a real session | The session was never indexed: its job has not completed yet, or completed while the server was not in demo mode or memory was unavailable | Wait for `completed`; check `MEMORY_DEMO_MODE=1` and the backend log line `Memory indexing for job …` |
 | `/ask` answers `500` with a re-index hint | The corpus was built with another embedding model, for example seeded with `fake` and queried with `http` | `wearable-memory-seed --fresh --yes` with the model you will query with |
 | `/ask` always returns hits, even for nonsense | No `max_distance` | Pass `max_distance` |
 | `wearable-memory-migrate` says a file changed after it was applied | An applied migration's SQL was edited | Add a new migration instead. A demo database can be reset with `wearable-memory-wipe --yes` and migrated again. Databases migrated before the ADR 0038 → 0040 renumbering need this once. |
-| `wearable-memory-seed: command not found` | Installed before the command was added | `pip install -e .` again, or `python -m wearable_backend.memory.seed` |
+| `wearable-memory-seed: command not found` | The memory package is not installed | `pip install -e .` in `wearable/memory`, or `python -m wearable_memory.seed` |
 | Seed prints `skipped: deleted earlier, not revived` | That session was deleted; its tombstone blocks it | `wearable-memory-seed --fresh --yes` |
 | Demo data vanished | The test suite ran against the demo database | Reseed |
 
 ## Open issues
 
-- **The backend does not register sessions yet.** `register_session` exists, but the job pipeline does not call it, because it needs the timestamped transcript stage 5.1 is to provide. Until then every live enrichment gets `404`; only seeded or manually registered sessions work.
+- **Timings and language are approximate until stage 5.1.** Completed jobs are indexed, but STT returns plain text, so `timestamps_exact` is `false` and `language` is null for every live session. Once STT returns a timed `Transcript`, both become exact with no change here.
+- **A job that completed while memory was off is never indexed later.** Indexing happens once, at completion. Re-uploading the recording indexes it.
 - **n8n has no way to get a token.** `wearable-admin issue` shows the token only as a QR code for the phone (ADR 0023), which a server-side client cannot scan. For local testing a token can be issued from Python, `TokenStore(Path("data/jobs.db")).issue()[1]`, which prints it once; this is a development workaround, not a decision. A service token for n8n needs its own decision.
 - **`max_distance` is not calibrated** for `bge-m3`; a measurement on the seed set is planned (`docs/measurements/rag.md`).
 - **Slovak function words are not filtered** from questions; PostgreSQL ships no Slovak stop-word list.

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from wearable_backend.memory.migrate import DEFAULT_MIGRATIONS, MigrationError, apply, checksum_of, load
+from wearable_memory.migrate import DEFAULT_MIGRATIONS, MigrationError, apply, checksum_of, load
 
 BASE = """-- Migration 001 (ADR 0038).
 CREATE TABLE t (

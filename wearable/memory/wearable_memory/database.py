@@ -18,7 +18,7 @@ def resolve_dsn(dsn: str | None = None) -> str:
     resolved = dsn or os.environ.get(DSN_VARIABLE)
     if not resolved:
         raise MemoryNotConfigured(
-            f"Set {DSN_VARIABLE} (see deploy/.env.example) or pass --dsn.",
+            f"Set {DSN_VARIABLE} (see memory/.env.example) or pass --dsn.",
         )
     return resolved
 
@@ -29,13 +29,13 @@ def connect(dsn: str | None = None) -> Any:
         import psycopg
     except ModuleNotFoundError as error:  # pragma: no cover - exercised when the dependency is absent.
         raise MemoryNotConfigured(
-            "psycopg is not installed. Install the backend with: pip install -e backend",
+            "psycopg is not installed. Install the backend with: pip install -e memory",
         ) from error
     try:
         return psycopg.connect(resolve_dsn(dsn), autocommit=False)
     except psycopg.OperationalError as error:
         raise MemoryNotConfigured(
-            f"Cannot reach the memory database: {error}. Is deploy/docker-compose.yml up?",
+            f"Cannot reach the memory database: {error}. Is memory/docker-compose.yml up?",
         ) from error
 
 

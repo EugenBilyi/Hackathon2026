@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=70"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "wearable-memory"
+version = "0.1.0"
+description = "Session memory for the stage 5 demo pipeline (ADR 0040)"
+requires-python = ">=3.11"
+# Deliberately no dependency on wearable-backend: the backend mounts this
+# package, not the other way round.
+dependencies = [
+    "fastapi>=0.115,<1",
+    "pydantic>=2,<3",
+    "psycopg[binary]>=3.1,<4",
+]
+
+[project.scripts]
+wearable-memory-migrate = "wearable_memory.migrate:main"
+wearable-memory-seed = "wearable_memory.seed:main"
+wearable-memory-wipe = "wearable_memory.wipe:main"
+
+[project.optional-dependencies]
+dev = ["httpx>=0.27,<1", "pytest>=8,<10"]
+
+[tool.setuptools.packages.find]
+include = ["wearable_memory*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

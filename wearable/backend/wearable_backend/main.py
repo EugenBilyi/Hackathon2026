@@ -2,9 +2,11 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 
+from wearable_backend import memory_link
 from wearable_backend.jobs import (
     MAX_ARCHIVE_BYTES,
     RESULT_TTL_SECONDS,
@@ -13,7 +15,6 @@ from wearable_backend.jobs import (
     JobStore,
     validate_session_archive,
 )
-from wearable_backend.memory.api import MemoryProvider, memory_router
 from wearable_backend.stt import JobRunner, SpeechToText, default_stt
 from wearable_backend.tokens import TokenStore
 
@@ -22,15 +23,16 @@ def create_app(
     database_path: Path | None = None,
     stt: SpeechToText | None = None,
     ttl_seconds: int = RESULT_TTL_SECONDS,
-    memory: MemoryProvider | None = None,
+    memory: Any | None = None,
 ) -> FastAPI:
     path = database_path or Path("data") / "jobs.db"
     store = JobStore(path, ttl_seconds)
     tokens = TokenStore(path)
-    runner = JobRunner(store, stt or default_stt())
-    # Opens nothing until a memory endpoint is called, so the MVP path starts and
-    # runs without a memory database exactly as before.
-    memory_provider = memory or MemoryProvider()
+    # Session memory is optional (ADR 0040) and connects lazily: without the
+    # wearable-memory package or its database, the MVP runs exactly as before.
+    memory_provider = memory if memory is not None else memory_link.default_provider()
+    on_completed = memory_link.completion_hook(memory_provider) if memory_provider is not None else None
+    runner = JobRunner(store, stt or default_stt(), on_completed=on_completed)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -38,7 +40,8 @@ def create_app(
         runner.close()
         store.close()
         tokens.close()
-        memory_provider.close()
+        if memory_provider is not None:
+            memory_provider.close()
 
     app = FastAPI(title="Wearable API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.store = store
@@ -83,7 +86,8 @@ def create_app(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No result to acknowledge")
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
-    app.include_router(memory_router(require_token, memory_provider))
+    if memory_provider is not None:
+        memory_link.mount(app, require_token, memory_provider)
     app.state.memory = memory_provider
     return app
 

@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from wearable_backend.memory.database import MemoryNotConfigured, connection
+from wearable_memory.database import MemoryNotConfigured, connection
 
-DEFAULT_MIGRATIONS = Path(__file__).resolve().parents[2] / "migrations"
+DEFAULT_MIGRATIONS = Path(__file__).resolve().parents[1] / "migrations"
 
 _SCHEMA_MIGRATIONS = """
 CREATE TABLE IF NOT EXISTS schema_migrations (

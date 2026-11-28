@@ -5,16 +5,17 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 
+from contextlib import asynccontextmanager
+
 import pytest
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
 
-from wearable_backend.main import create_app
-from wearable_backend.memory.api import MemoryProvider
-from wearable_backend.memory.chunking import Chunk
-from wearable_backend.memory.database import DSN_VARIABLE, MemoryNotConfigured, connect
-from wearable_backend.memory.embeddings import EmbeddingError, FakeEmbedder
-from wearable_backend.memory.store import MemoryStore, SessionRecord
-from wearable_backend.stt import FakeSpeechToText
+from wearable_memory.api import MemoryProvider, memory_router
+from wearable_memory.chunking import Chunk
+from wearable_memory.database import DSN_VARIABLE, MemoryNotConfigured, connect
+from wearable_memory.embeddings import EmbeddingError, FakeEmbedder
+from wearable_memory.store import MemoryStore, SessionRecord
 
 SESSION = "11111111-1111-1111-1111-111111111111"
 OTHER = "22222222-2222-2222-2222-222222222222"
@@ -48,9 +49,32 @@ def unavailable() -> MemoryStore:
     raise MemoryNotConfigured("not configured")
 
 
+TOKEN = "memory-test-token"
+
+
+def make_app(provider: MemoryProvider) -> FastAPI:
+    """Mounts the router the way the backend does, with a stand-in token check.
+
+    The real token store belongs to the backend; its integration with these
+    endpoints is tested there. Here only the router's own behaviour is under test.
+    """
+
+    def require_token(request: Request) -> None:
+        if request.headers.get("authorization") != f"Bearer {TOKEN}":
+            raise HTTPException(status_code=401, detail="Unauthorized")
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        yield
+        provider.close()
+
+    app = FastAPI(lifespan=lifespan)
+    app.include_router(memory_router(require_token, provider))
+    return app
+
+
 def headers_for(app) -> dict[str, str]:
-    _, token = app.state.tokens.issue()
-    return {"Authorization": f"Bearer {token}"}
+    return {"Authorization": f"Bearer {TOKEN}"}
 
 
 class DownEmbedder(FakeEmbedder):
@@ -67,8 +91,8 @@ class DownEmbedder(FakeEmbedder):
 
 
 @pytest.fixture
-def offline(tmp_path: Path):
-    app = create_app(tmp_path / "jobs.db", stt=FakeSpeechToText(), memory=MemoryProvider(factory=unavailable))
+def offline():
+    app = make_app(MemoryProvider(factory=unavailable))
     with TestClient(app) as client:
         yield app, client
 
@@ -101,10 +125,6 @@ def test_unconfigured_memory_answers_503_not_500(offline):
         assert response.headers["retry-after"] == "30"
 
 
-def test_mvp_endpoints_work_without_a_memory_database(offline):
-    app, client = offline
-    assert client.get("/health").json() == {"status": "ok"}
-    assert client.get(f"/jobs/{SESSION}", headers=headers_for(app)).status_code == 404
 
 
 def test_delete_of_a_non_uuid_is_204_without_touching_memory(offline):
@@ -146,7 +166,7 @@ def test_enrichment_rejects_reversed_segment_timings(offline):
 @pytest.fixture(scope="module")
 def database():
     if not os.environ.get(DSN_VARIABLE):
-        pytest.skip(f"{DSN_VARIABLE} is not set; see deploy/README.md to start the database")
+        pytest.skip(f"{DSN_VARIABLE} is not set; see memory/README.md to start the database")
     try:
         handle = connect()
     except MemoryNotConfigured as error:
@@ -169,10 +189,9 @@ def clean(database):
     return database
 
 
-def build(tmp_path: Path, embedder=None, demo_mode: bool = True):
+def build(tmp_path: Path | None = None, embedder=None, demo_mode: bool = True):
     store = MemoryStore(embedder or FakeEmbedder(), demo_mode=demo_mode)
-    app = create_app(tmp_path / "jobs.db", stt=FakeSpeechToText(), memory=MemoryProvider(store=store))
-    return app, store
+    return make_app(MemoryProvider(store=store)), store
 
 
 @pytest.fixture
@@ -339,7 +358,7 @@ def test_ask_across_embedding_models_is_500_with_a_reindex_hint(online, tmp_path
     app, client, store = online
     store.register_session(record())
     client.post(f"/jobs/{SESSION}/enrichment", json={"segments": segments()}, headers=headers_for(app))
-    other_app, _ = build(tmp_path / "other", embedder=FakeEmbedder(model="bge-m3"))
+    other_app, _ = build(embedder=FakeEmbedder(model="bge-m3"))
     with TestClient(other_app, raise_server_exceptions=False) as other:
         response = other.post("/ask", json={"question": QUESTION}, headers=headers_for(other_app))
     assert response.status_code == 500
@@ -348,7 +367,7 @@ def test_ask_across_embedding_models_is_500_with_a_reindex_hint(online, tmp_path
 
 def test_a_lost_connection_is_503_and_the_next_request_reconnects(clean, tmp_path):
     provider = MemoryProvider(factory=lambda: MemoryStore(FakeEmbedder(), demo_mode=True))
-    app = create_app(tmp_path / "jobs.db", stt=FakeSpeechToText(), memory=provider)
+    app = make_app(provider)
     with TestClient(app, raise_server_exceptions=False) as client:
         headers = headers_for(app)
         assert client.post("/ask", json={"question": "x"}, headers=headers).status_code == 200

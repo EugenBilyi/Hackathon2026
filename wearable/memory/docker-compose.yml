@@ -15,7 +15,7 @@ services:
     environment:
       POSTGRES_DB: ${MEMORY_DB_NAME:-wearable_memory}
       POSTGRES_USER: ${MEMORY_DB_USER:-wearable}
-      POSTGRES_PASSWORD: ${MEMORY_DB_PASSWORD:?set MEMORY_DB_PASSWORD in deploy/.env}
+      POSTGRES_PASSWORD: ${MEMORY_DB_PASSWORD:?set MEMORY_DB_PASSWORD in memory/.env}
     ports:
       - "127.0.0.1:${MEMORY_DB_PORT:-5433}:5432"
     volumes:

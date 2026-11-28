@@ -18,12 +18,12 @@ from typing import Any
 
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
-from wearable_backend.jobs import MAX_SESSION_MS
-from wearable_backend.memory.api import SegmentIn
-from wearable_backend.memory.chunking import chunk_transcript
-from wearable_backend.memory.database import MemoryNotConfigured
-from wearable_backend.memory.embeddings import EmbeddingError, default_embedder
-from wearable_backend.memory.store import (
+from wearable_memory.transcript import MAX_SESSION_MS
+from wearable_memory.api import SegmentIn
+from wearable_memory.chunking import chunk_transcript
+from wearable_memory.database import MemoryNotConfigured
+from wearable_memory.embeddings import EmbeddingError, default_embedder
+from wearable_memory.store import (
     DEMO_MODE_VARIABLE,
     DemoModeRequired,
     MemoryStore,
@@ -31,9 +31,9 @@ from wearable_backend.memory.store import (
     SessionRecord,
     demo_mode_enabled,
 )
-from wearable_backend.transcript import Transcript, TranscriptSegment
+from wearable_memory.transcript import Transcript, TranscriptSegment
 
-DEFAULT_FILE = Path(__file__).resolve().parents[2] / "seeds" / "demo-sessions.json"
+DEFAULT_FILE = Path(__file__).resolve().parents[1] / "seeds" / "demo-sessions.json"
 
 
 class SeedError(RuntimeError):

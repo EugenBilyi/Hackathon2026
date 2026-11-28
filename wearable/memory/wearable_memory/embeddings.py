@@ -10,7 +10,7 @@ import urllib.error
 import urllib.request
 from typing import Callable, Mapping, Protocol, Sequence
 
-from wearable_backend.memory.database import EMBEDDING_DIMENSIONS
+from wearable_memory.database import EMBEDDING_DIMENSIONS
 
 _LOG = logging.getLogger(__name__)
 

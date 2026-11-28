@@ -5,16 +5,16 @@ from datetime import datetime, timezone
 
 import pytest
 
-from wearable_backend.memory.chunking import Chunk, chunk_transcript
-from wearable_backend.memory.database import DSN_VARIABLE, MemoryNotConfigured, connect
-from wearable_backend.memory.embeddings import FAKE_MODEL, EmbeddingModelMismatch, FakeEmbedder
-from wearable_backend.memory.store import (
+from wearable_memory.chunking import Chunk, chunk_transcript
+from wearable_memory.database import DSN_VARIABLE, MemoryNotConfigured, connect
+from wearable_memory.embeddings import FAKE_MODEL, EmbeddingModelMismatch, FakeEmbedder
+from wearable_memory.store import (
     DemoModeRequired,
     MemoryStore,
     SessionDeleted,
     SessionRecord,
 )
-from wearable_backend.transcript import Transcript, TranscriptSegment
+from wearable_memory.transcript import Transcript, TranscriptSegment
 
 # These tests exercise the real SQL, so they need the real database. The fake
 # embedder makes the vector side deterministic but meaningless: a hash vector
@@ -33,7 +33,7 @@ SESSION_EN = "33333333-3333-3333-3333-333333333333"
 @pytest.fixture(scope="module")
 def connection():
     if not os.environ.get(DSN_VARIABLE):
-        pytest.skip(f"{DSN_VARIABLE} is not set; see deploy/README.md to start the database")
+        pytest.skip(f"{DSN_VARIABLE} is not set; see memory/README.md to start the database")
     try:
         handle = connect()
     except MemoryNotConfigured as error:

@@ -7,9 +7,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Sequence
 
-from wearable_backend.memory.chunking import Chunk
-from wearable_backend.memory.database import connect
-from wearable_backend.memory.embeddings import Embedder, ensure_same_model
+from wearable_memory.chunking import Chunk
+from wearable_memory.database import connect
+from wearable_memory.embeddings import Embedder, ensure_same_model
 
 DEMO_MODE_VARIABLE = "MEMORY_DEMO_MODE"
 DEFAULT_CANDIDATES = 50
@@ -185,15 +185,20 @@ class MemoryStore:
     def demo_mode(self) -> bool:
         return self._demo_mode
 
-    def register_session(self, record: SessionRecord) -> None:
+    def register_session(self, record: SessionRecord, chunks: Sequence[Chunk] | None = None) -> None:
         """Creates or refreshes a session row from manifest and STT metadata.
 
         This is the only path that creates a session for the live pipeline: the
         backend calls it when a job reaches `completed`, before n8n is notified.
-        It writes the metadata the backend owns and leaves the summary, tags and
-        chunks to `apply_enrichment`, so a re-run of the job cannot wipe them.
+        It writes the metadata the backend owns and never touches the summary,
+        action items or tags, so a re-run of the job cannot wipe n8n's work.
+
+        With `chunks`, the transcript's chunks are replaced in the same
+        transaction, so a session never appears in search without its text or
+        with half of it. Without them, existing chunks are left alone.
         """
         self._require_demo_mode()
+        vectors = self._embed(chunks) if chunks is not None else ()
         with self._lock:
             try:
                 with self._connection.cursor() as cursor:
@@ -210,6 +215,8 @@ class MemoryStore:
                             record.is_test_data,
                         ),
                     )
+                    if chunks is not None:
+                        self._replace_chunks(cursor, record.session_id, record.language, chunks, vectors)
                 self._connection.commit()
             except Exception:
                 self._connection.rollback()

@@ -1,8 +1,10 @@
 pyproject.toml
 tests/test_api.py
+tests/test_memory_integration.py
 wearable_backend/admin.py
 wearable_backend/jobs.py
 wearable_backend/main.py
+wearable_backend/memory_link.py
 wearable_backend/stt.py
 wearable_backend/tokens.py
 wearable_backend.egg-info/PKG-INFO
@@ -11,7 +13,3 @@ wearable_backend.egg-info/dependency_links.txt
 wearable_backend.egg-info/entry_points.txt
 wearable_backend.egg-info/requires.txt
 wearable_backend.egg-info/top_level.txt
-wearable_backend/memory/__init__.py
-wearable_backend/memory/database.py
-wearable_backend/memory/migrate.py
-wearable_backend/memory/wipe.py

@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import pytest
 
-from wearable_backend.memory.chunking import (
+from wearable_memory.chunking import (
     MAX_CHUNK_CHARS,
     MAX_CHUNK_MS,
     chunk_transcript,
 )
-from wearable_backend.transcript import Transcript, TranscriptSegment, approximate
+from wearable_memory.transcript import Transcript, TranscriptSegment, approximate
 
 
 def segments(*texts: str, step_ms: int = 10_000) -> Transcript:

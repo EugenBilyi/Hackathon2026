@@ -3,7 +3,7 @@ from __future__ import annotations
 import argparse
 import sys
 
-from wearable_backend.memory.database import MemoryNotConfigured, connection
+from wearable_memory.database import MemoryNotConfigured, connection
 
 # Tables first; then the query configuration before the dictionaries it uses.
 _DROP = (
