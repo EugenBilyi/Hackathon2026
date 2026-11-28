@@ -1,10 +1,10 @@
-# ADR 0038: Isolated n8n orchestration scaffold
+# ADR 0040: Isolated n8n orchestration scaffold
 
 - Status: accepted for scaffold; production integration pending
 - Date: 2026-11-28
 - Scope: n8n connections, webhook contract, workflow templates, documentation and tests
 
-Configuration update: [ADR 0039](0039-n8n-env-configuration.md) supersedes the decisions to ignore servers.json and read only process environment. Those statements below are historical.
+Configuration update: [ADR 0041](0041-n8n-env-configuration.md) supersedes the decisions to ignore servers.json and read only process environment. Those statements below are historical.
 
 ## Context
 
