@@ -134,10 +134,17 @@ Notes kept for later: speaker processing is feasible only on the server (one mon
 
 What runs where (PERUN API vs our own services): `deployment/supercomputer.md`.
 
-- For the hackathon, use the PERUN OpenAI-compatible endpoint with the `deepseek-v4.1-flash` model. The integration is a component inside `backend/wearable_backend/llm`, owned by the backend; see ADR 0038.
-- PERUN access is authenticated over HTTPS and the backend is the only component that owns its key. Base URL, key, model and timeout come from environment variables (`backend/.env`, not committed); do not expose the provider key to Android clients or n8n.
-- Prompts live in the backend package (`wearable_backend/llm/prompts/`), versioned; outputs are structured JSON (summary, action items with owner/date when stated, topics) validated before returning or saving.
-- Fallback for the demo if the supercomputer is unavailable: a smaller local model (Ollama/llama.cpp) behind the same API.
+- [x] PERUN OpenAI-compatible API with `deepseek-v4.1-flash` (`PERUN_MODEL`), integrated as `backend/wearable_backend/llm`, owned by the backend; see ADR 0038.
+- [x] Key, base URL, model and timeout from `backend/.env` (not committed); the PERUN key never reaches Android clients or n8n.
+- [x] Authenticated `POST /enrich`: transcript, timed segments, gaps and language in; validated JSON (summary, action items with owner/deadline as spoken, topics) out; `502` on invalid output or provider failure, `503` on missing configuration.
+- [x] Versioned prompt `wearable_backend/llm/prompts/enrichment.v2.txt` for en/uk/ru/sk and mixed speech, `[gap]` markers and prompt-injection resistance.
+- [x] STT hand-off: `EnrichmentRequest.from_transcript()` converts the 5.1 `Transcript` (segments, gaps, language); limits fit a 30-minute session.
+- [x] Fallback: `WEARABLE_LLM_BACKEND=local` switches to a local OpenAI-compatible server (Ollama/llama.cpp) with the same prompt, schema and validation.
+- [x] `wearable-llm-bench` and fixture transcripts (`docs/LLM/fixtures/`) for latency, tokens and quality checks.
+- [x] Real PERUN call verified on the second laptop (`200` with valid JSON, `503`, `502`).
+- [ ] Measure prompt v2 on all fixtures, a long real transcript and the local fallback; record in `measurements/llm.md`, then mark ADR 0038 accepted.
+
+Exit criterion: valid, source-consistent JSON for all fixtures in all four languages through PERUN; a 30-minute transcript fits the limits; the local fallback returns valid JSON for the same fixtures.
 
 ### 5.4 RAG database
 

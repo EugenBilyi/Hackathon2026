@@ -9,6 +9,8 @@
 - [Phone ADB baseline snapshot](measurements/phone-baseline.md): Pixel 7 API, BLE, and storage headroom.
 - [Watch recording trials](measurements/watch-recording.md): segmentation, recovery, and battery measurement.
 - [Phone queue checks](measurements/phone-queue.md): temporary file, SHA‑256, SQLite, and segment limit.
+- [LLM enrichment checks](measurements/llm.md): PERUN and local fallback on fixture transcripts.
+- [LLM enrichment contract v1](contracts/llm-enrichment-v1.md): `/enrich` request, response and error guide.
 - [Supercomputer (PERUN) plan](deployment/supercomputer.md): what PERUN provides (LLM, embeddings), STT options, and questions for the organizers.
 - [STT model comparison](measurements/stt.md): speed, language detection and quality of Whisper models on watch recordings.
 
@@ -65,6 +67,6 @@ For local development the server HTTPS certificate may be self-signed, but Andro
 - [0037: idempotent result ACK](adr/0037-idempotent-result-ack.md)
 - [0038: PERUN LLM integration](adr/0038-perun-llm-integration.md)
 - [0039: multilingual Whisper STT (en, uk, ru, sk)](adr/0039-multilingual-whisper-stt.md)
-- [0038: isolated n8n orchestration scaffold](adr/0038-n8n-orchestration-scaffold.md)
-- [0039: tracked n8n configuration and local .env](adr/0039-n8n-env-configuration.md)
-- [0040: single n8n server profile](adr/0040-single-n8n-server.md)
+- [0040: isolated n8n orchestration scaffold](adr/0040-n8n-orchestration-scaffold.md)
+- [0041: tracked n8n configuration and local .env](adr/0041-n8n-env-configuration.md)
+- [0042: single n8n server profile](adr/0042-single-n8n-server.md)

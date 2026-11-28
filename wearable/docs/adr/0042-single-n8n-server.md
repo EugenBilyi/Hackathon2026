@@ -1,9 +1,9 @@
-# ADR 0040: One n8n server profile
+# ADR 0042: One n8n server profile
 
 - Status: accepted
 - Date: 2026-11-28
 - Scope: n8n configuration and setup documentation
-- Supersedes: the local/demo example topology in ADRs 0038 and 0039
+- Supersedes: the local/demo example topology in ADRs 0040 and 0041
 
 ## Context
 
@@ -19,7 +19,7 @@ The project uses one n8n server. Two configured profiles added unnecessary setup
 ## Consequences
 
 - Users configure only `N8N_DEMO_*` values and use `--server demo`.
-- The environment-loading and secret-storage rules of ADR 0039 remain in effect.
+- The environment-loading and secret-storage rules of ADR 0041 remain in effect.
 - No workflow, network request or server deployment is performed by this configuration cleanup.
 
 ## Verification
@@ -31,4 +31,4 @@ The project uses one n8n server. Two configured profiles added unnecessary setup
 ## Local credential setup follow-up
 
 - At the user's request, filled the empty `N8N_DEMO_WEBHOOK_SECRET` entry in the ignored local `.env` with 32 cryptographically random bytes encoded as Base64. Preserved all other settings and verified the saved value without printing it.
-- This follows the secret-generation decision in ADR 0038 and the loading rules in ADR 0039. Receiver provisioning and HMAC verification in n8n remain pending; generating the local secret does not configure the remote server.
+- This follows the secret-generation decision in ADR 0040 and the loading rules in ADR 0041. Receiver provisioning and HMAC verification in n8n remain pending; generating the local secret does not configure the remote server.
