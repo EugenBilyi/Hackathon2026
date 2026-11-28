@@ -101,6 +101,33 @@ def test_llm_endpoint_returns_503_for_missing_configuration(tmp_path) -> None:
     assert response.json() == {"detail": "PERUN_API_KEY is required"}
 
 
+@pytest.mark.parametrize(
+    ("api_key", "timeout", "detail"),
+    [
+        ("", "300", "PERUN_API_KEY is required"),
+        ("test-key", "invalid", "PERUN_TIMEOUT_SECONDS must be a number"),
+        ("test-key", "0", "PERUN_TIMEOUT_SECONDS must be positive"),
+    ],
+)
+def test_llm_endpoint_returns_503_for_invalid_environment_configuration(
+    tmp_path, monkeypatch: pytest.MonkeyPatch, api_key: str, timeout: str, detail: str,
+) -> None:
+    monkeypatch.setenv("PERUN_API_KEY", api_key)
+    monkeypatch.setenv("PERUN_TIMEOUT_SECONDS", timeout)
+    app = create_app(tmp_path / "jobs.db")
+    _, token = app.state.tokens.issue()
+
+    with TestClient(app) as client:
+        response = client.post(
+            "/enrich",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"transcript": "Текст встречи"},
+        )
+
+    assert response.status_code == 503
+    assert response.json() == {"detail": detail}
+
+
 def test_llm_endpoint_returns_502_for_provider_failure(tmp_path) -> None:
     class FailingProvider:
         model = "test-model"
