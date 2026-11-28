@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "event_id": "transcript.completed:00000000-0000-4000-8000-000000000001",
+  "event": "transcript.completed",
+  "job_id": "00000000-0000-4000-8000-000000000001",
+  "incomplete": false,
+  "transcript": "Тестовая запись: подготовить демонстрацию проекта.",
+  "segments": [{"index": 0, "start_ms": 0, "duration_ms": 10000}]
+}

@@ -2,6 +2,7 @@
 
 - [MVP requirements](requirements/MVP.md): agreed rules, checks, and open questions.
 - [Implementation plan](ROADMAP.md): stages and exit criteria.
+- [n8n orchestration](../n8n/README.md): server connection scaffold, workflow templates, and where to obtain configuration and secrets.
 - [Session manifest contract v1](contracts/session-manifest-v1.md): fields and ZIP validation.
 - [BLE contract v1](contracts/ble-v1.md): metadata/data/ACK frames and MTU limits.
 - [Watch ADB baseline snapshot](measurements/watch-baseline.md): actual OS version, battery level, and free space.
@@ -60,3 +61,6 @@ For local development the server HTTPS certificate may be self-signed, but Andro
 - [0035: saving the segment before ACK](adr/0035-phone-file-and-ack-lifecycle.md)
 - [0036: BLE v1 message types](adr/0036-ble-protocol-v1-messages.md)
 - [0037: idempotent result ACK](adr/0037-idempotent-result-ack.md)
+- [0038: isolated n8n orchestration scaffold](adr/0038-n8n-orchestration-scaffold.md)
+- [0039: tracked n8n configuration and local .env](adr/0039-n8n-env-configuration.md)
+- [0040: single n8n server profile](adr/0040-single-n8n-server.md)
