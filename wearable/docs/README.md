@@ -8,6 +8,8 @@
 - [Phone ADB baseline snapshot](measurements/phone-baseline.md): Pixel 7 API, BLE, and storage headroom.
 - [Watch recording trials](measurements/watch-recording.md): segmentation, recovery, and battery measurement.
 - [Phone queue checks](measurements/phone-queue.md): temporary file, SHA‑256, SQLite, and segment limit.
+- [Supercomputer (PERUN) plan](deployment/supercomputer.md): what PERUN provides (LLM, embeddings), STT options, and questions for the organizers.
+- [STT model comparison](measurements/stt.md): speed, language detection and quality of Whisper models on watch recordings.
 
 ## Architecture decisions
 
@@ -61,3 +63,4 @@ For local development the server HTTPS certificate may be self-signed, but Andro
 - [0036: BLE v1 message types](adr/0036-ble-protocol-v1-messages.md)
 - [0037: idempotent result ACK](adr/0037-idempotent-result-ack.md)
 - [0038: PERUN LLM integration](adr/0038-perun-llm-integration.md)
+- [0039: multilingual Whisper STT (en, uk, ru, sk)](adr/0039-multilingual-whisper-stt.md)

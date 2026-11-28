@@ -9,7 +9,7 @@ Standalone Wear OS watch, Android phone gateway and FastAPI backend. The agreed 
 | 1. Watch recording      | Done. 10-second Ogg/Opus segments, 30-minute limit, 250 MiB queue, crash recovery. Verified with a 30-minute run on SM-R875F (180 segments).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | 2. BLE delivery         | Bond with numeric comparison, HMAC companion authorization, one segment at a time with SHA-256 check and ACK after durable write, `Finished` marker, session ACK and phone manifest. Frames use the negotiated MTU capped at the 512-byte ATT value limit. GATT server (watch) and client (phone) live in `connectedDevice` foreground services; the watch holds a wakelock only while sending. The watch journals ACKed segments, resumes after reconnect and resends a segment if its ACK is missing for 10 s. Verified on device: 30-minute session (180 segments) in ~2 min with the watch screen off, resume after the phone app was killed mid-transfer, duplicate re-send. Phone queue overflow verified by test. Not yet verified: phone screen locked, watch low storage. |
 | 3. Server with fake STT | Asynchronous jobs (`queued` → `processing` → `completed`/`failed`, `interrupted` after restart), admin-issued QR tokens stored as hashes, revocation. Phone stores the token with an Android Keystore key, accepts the QR setup link, retries via WorkManager and re-uploads after `404`/`interrupted`. Verified end to end on devices against a LAN backend: watch → phone → HTTPS → transcript, audio deleted on both devices, "Transcript ready" shown on the watch. |
-| 4. Local STT            | Faster-Whisper CPU adapter is implemented and selected with `WEARABLE_STT_BACKEND=faster-whisper`; actual phone-session transcription still needs re-verification after the PyAV compatibility fix. No external STT provider is called.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| 4. Local STT            | Faster-Whisper adapter verified end to end on devices with `tiny` (works, but many words wrong). Now: whole-session transcription, `large-v3-turbo` by default, language detection restricted to en/uk/ru/sk, no temporary audio files, remote adapter for a GPU STT server (ADR 0039). Model comparison in `docs/measurements/stt.md`. |
 
 Data lifecycle: the watch deletes a recording once the phone confirms the whole session (session ACK). The phone deletes session audio once the transcript is saved locally and the server acknowledged it, keeping the manifest and transcript; it then sends `TranscriptReady` and the watch shows a notification. Transcripts stay on the phone until the user deletes them.
 
@@ -31,32 +31,33 @@ adb install -r phone/build/outputs/apk/androidTest/debug/phone-debug-androidTest
 adb shell am instrument -w dev.wearable.phone.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-Pairing: open both apps, tap **Find watch**, then **Pair watch** and confirm the same code on both devices, then **Provision companion**. On the watch, open stored recordings, pick one and choose **Send**.
+Pairing: open both apps, tap **Find watch**, then **Pair watch** and confirm the same code on both devices, then **Provision companion**. On the watch, open stored recordings, pick one and choose **Send**. On the phone, **Language** sets the spoken language sent with uploads (Auto, English, Українська, Русский, Slovenčina); choose Slovenčina for Slovak, which Whisper does not detect reliably.
 
 ## Backend
 
-Requires Python 3.11 or newer.
+Requires Python 3.11 (the tested version; newer system Pythons may lack CTranslate2/PyAV wheels). The virtual environment lives in `backend/.venv`; recreate it if the system Python is upgraded.
 
 ```sh
-python3 -m venv .venv
-.venv/bin/python -m pip install -e './backend[dev]'
-.venv/bin/python -m pytest backend/tests -q
+cd backend
+python3.11 -m venv .venv
+.venv/bin/python -m pip install -e '.[dev]'
+.venv/bin/python -m pytest tests -q
 ```
 
 Issue a phone token (the QR is printed once; only its SHA-256 is stored):
 
 ```sh
 cd backend
-../.venv/bin/wearable-admin issue --server https://your-host.example
-../.venv/bin/wearable-admin list
-../.venv/bin/wearable-admin revoke 1
+.venv/bin/wearable-admin issue --server https://your-host.example
+.venv/bin/wearable-admin list
+.venv/bin/wearable-admin revoke 1
 ```
 
 Scan the QR with the phone camera; it opens the app and asks to confirm the server. For local development, run the API behind HTTPS with a certificate that matches the host the phone will connect to (for example, an IP or hostname on the LAN). With a self-signed certificate, Android rejects it unless you explicitly trust it in the app.
 
 ```sh
 cd backend
-../.venv/bin/uvicorn --factory wearable_backend.main:app --host 0.0.0.0 --port 8443 \
+.venv/bin/uvicorn --factory wearable_backend.main:app --host 0.0.0.0 --port 8443 \
   --ssl-keyfile certs/server.key --ssl-certfile certs/server.crt
 ```
 
@@ -79,7 +80,7 @@ For the Android app, the manifest references `@xml/network_security_config`. Rel
 
 Keep the local root CA private key (`backend/certs/rootCA.key`) local and exclude it from archives: a phone that trusts that CA accepts any certificate it signs. The `backend/certs/` directory is ignored by Git. The phone must connect to the backend by an actual LAN address such as `https://192.168.0.205:8443`, not `0.0.0.0` or `127.0.0.1`.
 
-The server stores job state and short-lived transcripts in `backend/data/jobs.db`. The uploaded archive is processed in memory, but the Faster-Whisper adapter currently writes each converted WAV segment to the operating system's temporary directory and does not explicitly remove it; see ADR 0020 for this known deviation from the no-audio-files policy. Restrict and clean that directory when testing real recordings. The local Faster-Whisper path needs no third-party service key and does not send audio to a remote STT provider.
+The server stores job state and short-lived transcripts in `backend/data/jobs.db`. Uploaded audio is processed only in memory: ffmpeg decodes each Ogg/Opus segment through pipes, and no audio file is written on the backend (ADR 0020, ADR 0039).
 
 ### PERUN LLM integration
 
@@ -91,16 +92,36 @@ Copy `backend/.env.example` to `backend/.env`, set `PERUN_API_KEY`, and run the 
 After authentication, clients can call `POST /enrich` with a transcript and segment timestamps.
 The component returns validated JSON containing `summary`, `action_items` and `topics`.
 
-### Local Faster-Whisper
+### Speech-to-text
 
-The backend dependency set pins PyAV to `av>=11,<16`; newer PyAV releases currently break Faster-Whisper's `metadata_errors` argument. Install `ffmpeg` on the backend host (for Ubuntu/Debian: `sudo apt install ffmpeg`). The adapter converts each Ogg/Opus segment to 16 kHz mono PCM WAV with ffmpeg before transcription. The default model configuration is `tiny`, CPU, `int8`; the model may be downloaded on first startup.
+Install `ffmpeg` on the backend host (Ubuntu/Debian: `sudo apt install ffmpeg`). PyAV is pinned to `av>=11,<16` because newer releases break Faster-Whisper's `metadata_errors` argument. Settings (environment variables):
 
-From the backend directory, select the real local adapter when starting Uvicorn:
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `WEARABLE_STT_BACKEND` | `fake` | `fake` (test text), `faster-whisper` (local), `remote` (our GPU STT server) |
+| `WEARABLE_STT_MODEL` | `large-v3-turbo` | Whisper model (`small`, `medium`, `large-v3`, …) or the model name sent to the remote server |
+| `WEARABLE_STT_DEVICE` / `WEARABLE_STT_COMPUTE_TYPE` | `auto` / `default` | int8 on CPU, float16 on CUDA |
+| `WEARABLE_STT_LANGUAGES` | `en,uk,ru,sk` | languages allowed for detection; `any` for no restriction |
+| `WEARABLE_STT_LANGUAGE` | — | force one language, e.g. `uk` |
+| `WEARABLE_STT_MULTILINGUAL` | `0` | `1` detects language per segment (mixed-language conversations) |
+| `X-Speech-Language` header | — | sent by the phone's **Language** setting; overrides detection for that upload |
+| `WEARABLE_STT_PROMPT` | — | names and terms that help recognition |
+| `WEARABLE_STT_URL` / `WEARABLE_STT_API_KEY` | — | remote server base URL (`https://` or loopback tunnel) and its key |
+
+The model is downloaded from Hugging Face on first start (`large-v3-turbo` ≈ 1.6 GB). From the backend directory:
 
 ```sh
-WEARABLE_STT_BACKEND=faster-whisper OMP_NUM_THREADS=4 MKL_NUM_THREADS=4 \
-    ../.venv/bin/uvicorn --factory wearable_backend.main:app \
+WEARABLE_STT_BACKEND=faster-whisper OMP_NUM_THREADS=4 \
+    .venv/bin/uvicorn --factory wearable_backend.main:app \
     --host 0.0.0.0 --port 8443 --ssl-keyfile certs/server.key --ssl-certfile certs/server.crt
 ```
 
-Without `WEARABLE_STT_BACKEND=faster-whisper`, the backend uses the fake STT adapter and returns a test transcript. On failure, the backend logs the exception and traceback under `Transcription failed for job ...`; inspect that traceback rather than treating the generic job status as the root cause. Backend tests run with `../.venv/bin/python -m pytest tests -q` from this directory.
+Compare models on recordings (session ZIPs or any audio file); with `--references DIR` holding `<name>.txt`, it prints WER:
+
+```sh
+.venv/bin/wearable-stt-bench --model small --languages en,uk,ru,sk recordings/*.ogg --references recordings/
+```
+
+The phone can reach the laptop over USB when there is no shared Wi-Fi: `adb reverse tcp:8443 tcp:8443`, issue the token for `https://127.0.0.1:8443`, and include `IP:127.0.0.1` in the server certificate's subjectAltName.
+
+Without `WEARABLE_STT_BACKEND`, the backend uses the fake adapter. On failure, the backend logs the exception under `Transcription failed for job ...`; logs contain duration, speed, language and model, never transcript text. Backend tests run with `.venv/bin/python -m pytest tests -q` from the backend directory.

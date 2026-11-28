@@ -44,6 +44,8 @@ class ValidatedSession:
     session_id: str
     incomplete: bool
     segments: tuple[Segment, ...]
+    language: str | None = None
+    """Spoken language chosen by the user on the phone (ISO 639-1); None means detect."""
 
 
 @dataclass(frozen=True)

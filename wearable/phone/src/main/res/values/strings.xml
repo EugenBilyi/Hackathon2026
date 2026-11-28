@@ -34,4 +34,13 @@
     <string name="delete_transcript_confirm">Delete transcript and keep audio only until it is acknowledged?</string>
     <string name="link_channel">Watch link</string>
     <string name="link_active">Watch link active</string>
+    <string name="speech_language">Spoken language</string>
+    <string name="speech_language_value">Language: %1$s</string>
+    <string-array name="speech_languages">
+        <item>Auto</item>
+        <item>English</item>
+        <item>Українська</item>
+        <item>Русский</item>
+        <item>Slovenčina</item>
+    </string-array>
 </resources>
