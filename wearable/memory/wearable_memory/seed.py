@@ -2,7 +2,7 @@
 
 Goes through the same two calls as the live pipeline, `register_session` and
 then `apply_enrichment`, so a successful seed also exercises that split.
-Every seeded row is test data (ADR 0041); the store refuses all of it unless
+Every seeded row is test data (ADR 0043); the store refuses all of it unless
 the server runs with MEMORY_DEMO_MODE=1.
 """
 
@@ -183,7 +183,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     # Checked before connecting, so the refusal is immediate and needs no database.
     if not demo_mode_enabled():
-        print(f"Refusing to seed: set {DEMO_MODE_VARIABLE}=1 (ADR 0041).", file=sys.stderr)
+        print(f"Refusing to seed: set {DEMO_MODE_VARIABLE}=1 (ADR 0043).", file=sys.stderr)
         return 1
     try:
         data = load(args.file)

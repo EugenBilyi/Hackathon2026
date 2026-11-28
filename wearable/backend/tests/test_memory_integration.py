@@ -1,4 +1,4 @@
-"""Integration between the backend and the separate session memory package (ADR 0041).
+"""Integration between the backend and the separate session memory package (ADR 0043).
 
 Covers what only the backend can test: real token auth on the memory endpoints,
 the MVP running without memory, and step 8, where a completed job is indexed.

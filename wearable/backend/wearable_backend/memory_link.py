@@ -1,4 +1,4 @@
-"""The one place the backend touches session memory (ADR 0041).
+"""The one place the backend touches session memory (ADR 0043).
 
 Session memory lives in its own project, `wearable/memory` (package
 `wearable_memory`). The backend does not need it: without it installed, the

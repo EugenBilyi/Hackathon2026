@@ -64,7 +64,7 @@ class SearchHit:
     end_ms: int
     text: str
     language: str | None
-    # False means the timings were approximated; ADR 0041 forbids showing those
+    # False means the timings were approximated; ADR 0043 forbids showing those
     # as citation points into a recording.
     timestamps_exact: bool
     score: float
@@ -158,7 +158,7 @@ LIMIT %(limit)s
 
 
 class MemoryStore:
-    """Stores and searches session text (ADR 0041).
+    """Stores and searches session text (ADR 0043).
 
     Holds one connection guarded by a lock, like the job store: the server is
     single-user and a pool would add a moving part for no gain. Audio never
@@ -238,7 +238,7 @@ class MemoryStore:
         updates the enrichment fields and leaves existing chunks untouched; an
         empty sequence clears them.
 
-        Never creates a session (ADR 0041): this path is reachable from n8n, so a
+        Never creates a session (ADR 0043): this path is reachable from n8n, so a
         callback for an unknown identifier is refused rather than allowed to
         conjure a session from nothing. A tombstoned identifier is refused before
         the missing-row check, so a late callback after a delete reads as a
@@ -315,7 +315,7 @@ class MemoryStore:
     def _require_demo_mode(self) -> None:
         if not self._demo_mode:
             raise DemoModeRequired(
-                f"Indexing is refused unless the server runs with {DEMO_MODE_VARIABLE}=1 (ADR 0041).",
+                f"Indexing is refused unless the server runs with {DEMO_MODE_VARIABLE}=1 (ADR 0043).",
             )
 
     def _embed(self, chunks: Sequence[Chunk]) -> tuple[Sequence[float], ...]:
@@ -356,7 +356,7 @@ class MemoryStore:
 
         Always allowed, including outside demo mode: deletion must never depend on
         configuration. The caller answers `204` either way, because the absence of
-        the data is the intended end state (ADR 0041).
+        the data is the intended end state (ADR 0043).
         """
         with self._lock:
             try:

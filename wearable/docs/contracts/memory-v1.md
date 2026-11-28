@@ -1,6 +1,6 @@
 # Session memory contract, version 1
 
-Session memory stores searchable text from past recordings so the demo can answer questions about earlier conversations. It is a PostgreSQL database with pgvector, three HTTP endpoints mounted on the backend, and three command-line tools. The code lives in its own project, `wearable/memory` (package `wearable_memory`), separate from the MVP backend. Source of the decision: ADR 0041. Scope: the stage 5 demo pipeline, test recordings only.
+Session memory stores searchable text from past recordings so the demo can answer questions about earlier conversations. It is a PostgreSQL database with pgvector, three HTTP endpoints mounted on the backend, and three command-line tools. The code lives in its own project, `wearable/memory` (package `wearable_memory`), separate from the MVP backend. Source of the decision: ADR 0043. Scope: the stage 5 demo pipeline, test recordings only.
 
 Memory never holds audio. It holds session metadata, summaries, action items, tags, and transcript text split into chunks with embeddings.
 
@@ -187,7 +187,7 @@ Called by the phone. Embeds the question, runs hybrid search, returns chunks. No
 
 Nothing found is always exactly `{"found": false, "count": 0, "hits": []}` with status `200`, including when `max_distance` removed every candidate.
 
-`timestamps_exact: false` means the times were approximated from the recording's segment boundaries. The interface may show such a time as approximate or not at all, but must not offer it as a precise jump-to point (ADR 0041).
+`timestamps_exact: false` means the times were approximated from the recording's segment boundaries. The interface may show such a time as approximate or not at all, but must not offer it as a precise jump-to point (ADR 0043).
 
 `score` is a reciprocal-rank-fusion value, useful only for ordering within one response. Do not compare scores across questions or show them as a percentage.
 
@@ -210,7 +210,7 @@ Statuses: `204`, `401`, `500`, `503`.
 
 Behaviour to know:
 
-- **Four languages, one configuration.** English, Russian, Slovak and Ukrainian, the languages STT supports (ADR 0039), share the `multi` configuration: lowercase plus diacritic folding, no stemming. `Lubomir Skoda` finds `Ľubomír Škoda`; Ukrainian `ї`, `є`, `ґ` are kept as they are on both sides, so they match. PostgreSQL has no Slovak or Ukrainian stemmer or dictionary, so per-language configurations were not an option (ADR 0041).
+- **Four languages, one configuration.** English, Russian, Slovak and Ukrainian, the languages STT supports (ADR 0039), share the `multi` configuration: lowercase plus diacritic folding, no stemming. `Lubomir Skoda` finds `Ľubomír Škoda`; Ukrainian `ї`, `є`, `ґ` are kept as they are on both sides, so they match. PostgreSQL has no Slovak or Ukrainian stemmer or dictionary, so per-language configurations were not an option (ADR 0043).
 - **No stemming means inflected forms differ.** `zmluva` does not match `zmluvu` on the full-text side; the vector side has to carry it.
 - **Any matching term counts.** The question's terms are joined with OR, and chunks matching more terms rank higher. With AND, one inflected word would discard a chunk whose names matched exactly. Quoted phrases (`"standup moved"`) stay phrases.
 - **Stop words are removed from the question, not the index.** English and Russian function words (`the`, `на`, `с`) are dropped while parsing the question (`multi_query`, migration 002). Without that, they matched nearly every chunk and could push an unrelated session to the top. PostgreSQL has no Slovak or Ukrainian stop-word list: Slovak function words still count, and so do Ukrainian ones except those shared with Russian (`на`, `про`).
@@ -291,7 +291,7 @@ The `questions` array lists demo questions and the session each must find first.
 
 ## Privacy rules
 
-From ADR 0041; each is enforced in code or configuration, not only stated.
+From ADR 0043; each is enforced in code or configuration, not only stated.
 
 - Test recordings only. Indexing needs `MEMORY_DEMO_MODE=1`, and every row must state `is_test_data` explicitly.
 - No transcript text, chunk text, summary or question in any log. The backend logs identifiers, counts and exception class names. Unexpected database errors are logged without their message, because a PostgreSQL constraint error carries the failing row, which here is conversation text. A test drives success and refusal paths and fails on any leak.

@@ -1,9 +1,9 @@
-# ADR 0039: Tracked n8n server configuration with local environment values
+# ADR 0041: Tracked n8n server configuration with local environment values
 
 - Status: accepted
 - Date: 2026-11-28
 - Scope: configuration loading, local credentials, tests and setup documentation
-- Supersedes: ADR 0038 decisions to ignore servers.json and read only process environment
+- Supersedes: ADR 0040 decisions to ignore servers.json and read only process environment
 
 ## Context
 
@@ -22,8 +22,8 @@ The user requests keeping [servers.json](../../n8n/servers.json) in version cont
 
 - Checkouts share the same configuration structure; deployments supply their own ignored `.env` or process environment. No manual PowerShell env import is necessary.
 - Reload configuration after editing `.env`; loaded clients retain their snapshot. A blank process variable overrides a populated file value and may intentionally cause a missing-value error.
-- The receiver-side HMAC verification and orchestration implementation remain pending as described in ADR 0038. This change does not deploy or invoke n8n.
-- Historical local-file and process-only statements in ADR 0038 describe the previous design and are superseded by this ADR.
+- The receiver-side HMAC verification and orchestration implementation remain pending as described in ADR 0040. This change does not deploy or invoke n8n.
+- Historical local-file and process-only statements in ADR 0040 describe the previous design and are superseded by this ADR.
 
 ## Verification
 

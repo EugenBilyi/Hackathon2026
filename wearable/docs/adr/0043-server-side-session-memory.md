@@ -1,4 +1,4 @@
-# ADR 0041: Server-side session memory for the demo pipeline
+# ADR 0043: Server-side session memory for the demo pipeline
 
 - Status: Proposed (demo pipeline, test recordings only). Becomes Accepted when all items in Verification are checked.
 - Date: 2026-11-28
@@ -98,7 +98,7 @@ These checks confirm the schema and the language behaviour only, and they predat
 
 Added on 2026-11-28, after the record was written and after `main` (multilingual STT, PERUN enrichment, the n8n scaffold) was merged into the implementation branch. The decision above is unchanged; these notes record where the implementation and the surrounding project moved since, so that nobody has to reconstruct it from commits.
 
-- **Number.** This record was drafted as 0038 and renumbered to 0040, then to 0041 because `main` now holds its own ADR 0040 (single n8n server). On `main`, 0038 and 0039 are each used by two records; that is for their authors to settle.
+- **Number.** This record was drafted as 0038 and renumbered to 0040, then 0041, then 0043, each time because `main` took the number for its own records. `main` now numbers PERUN 0038, multilingual STT 0039 and the n8n records 0040 to 0042.
 - **Four languages, not three.** STT supports English, Ukrainian, Russian and Slovak (ADR 0039). Ukrainian is handled like Slovak: PostgreSQL has no stemmer and no stop-word list for it, and `multi` indexes it as it is. Checked on the running database: `ї`, `є`, `ґ` are kept on both sides and match.
 - **STT now returns timed segments.** The consequence above that `SpeechToText` "currently returns a plain string" no longer holds. A completed job stores STT's segment timings as exact (`timestamps_exact: true`) and the language chosen on the phone or detected by STT. The plain-string path remains only as a fallback for an adapter without timings.
 - **Stop words for questions only.** Migration 002 adds `multi_query`, used to parse questions, which drops English and Russian stop words. The index configuration `multi` is unchanged, so the decision of one configuration for the index stands and nothing was re-indexed. Without it, a function word such as `на` matched unrelated chunks, and with fake embeddings, the planned fallback when the embedding host is down, an unrelated session ranked first.

@@ -1,5 +1,5 @@
 {
-  "comment": "Invented test conversations for the stage 5 demo (ADR 0041). Not real recordings. Session ids start with 5eed so seeded rows are easy to recognise and remove.",
+  "comment": "Invented test conversations for the stage 5 demo (ADR 0043). Not real recordings. Session ids start with 5eed so seeded rows are easy to recognise and remove.",
   "sessions": [
     {
       "session_id": "5eed0000-0000-4000-8000-000000000001",

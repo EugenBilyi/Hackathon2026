@@ -18,7 +18,7 @@ from wearable_backend.jobs import (
     JobStore,
     validate_session_archive,
 )
-from wearable_backend.llm.client import EnrichmentProvider, PerunEnricher, PerunError
+from wearable_backend.llm.client import EnrichmentProvider, LlmEnricher, LlmError
 from wearable_backend.llm.config import LlmConfigurationError
 from wearable_backend.llm.models import Enrichment, EnrichmentRequest
 from wearable_backend.stt import JobRunner, SpeechToText, default_stt
@@ -38,7 +38,7 @@ def create_app(
     path = database_path or Path("data") / "jobs.db"
     store = JobStore(path, ttl_seconds)
     tokens = TokenStore(path)
-    # Session memory is optional (ADR 0041) and connects lazily: without the
+    # Session memory is optional (ADR 0043) and connects lazily: without the
     # wearable-memory package or its database, the MVP runs exactly as before.
     memory_provider = memory if memory is not None else memory_link.default_provider()
     on_completed = memory_link.completion_hook(memory_provider) if memory_provider is not None else None
@@ -67,7 +67,7 @@ def create_app(
     def get_enricher() -> EnrichmentProvider:
         nonlocal provider
         if provider is None:
-            provider = PerunEnricher.from_env()
+            provider = LlmEnricher.from_env()
         return provider
 
     @app.get("/health")
@@ -116,11 +116,11 @@ def create_app(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=str(error),
             ) from error
-        except PerunError as error:
-            _LOG.exception("PERUN enrichment failed")
+        except LlmError as error:
+            _LOG.exception("LLM enrichment failed")
             raise HTTPException(
                 status_code=status.HTTP_502_BAD_GATEWAY,
-                detail="PERUN enrichment failed",
+                detail="LLM enrichment failed",
             ) from error
 
     if memory_provider is not None:

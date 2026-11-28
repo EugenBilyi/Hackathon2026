@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from wearable_memory.transcript import Transcript, TranscriptSegment
 
 # A chunk is bounded by characters rather than tokens so that no tokenizer has to
-# be loaded to split text. ADR 0041 targets roughly 300 to 500 tokens per chunk:
+# be loaded to split text. ADR 0043 targets roughly 300 to 500 tokens per chunk:
 # 1200 characters lands inside that range for English (about 4 characters per
 # token) and for Russian and Slovak (about 2.5), without a per-language setting.
 MAX_CHUNK_CHARS = 1200

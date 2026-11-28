@@ -1,4 +1,4 @@
-"""Indexing of a finished transcription job (step 8 of stage 5.4, ADR 0041).
+"""Indexing of a finished transcription job (step 8 of stage 5.4, ADR 0043).
 
 Takes plain values rather than backend types, so this package stays free of
 the backend: the backend adapts its job and manifest to these arguments.
@@ -47,7 +47,7 @@ def index_completed_session(
     the moment the job completed is the best available upper bound.
 
     The row is marked as test data. That is the policy of demo mode, the only
-    mode in which anything is indexed (ADR 0041), not a property of the audio.
+    mode in which anything is indexed (ADR 0043), not a property of the audio.
     Outside demo mode, or for a session the user deleted, nothing is written and
     nothing is raised: indexing is optional and must never fail a transcript.
     """

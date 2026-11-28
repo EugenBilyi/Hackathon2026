@@ -14,7 +14,7 @@ from wearable_memory.database import EMBEDDING_DIMENSIONS
 
 _LOG = logging.getLogger(__name__)
 
-# Covers English, Russian and Slovak and needs no query/passage prefixes (ADR 0041).
+# Covers English, Russian and Slovak and needs no query/passage prefixes (ADR 0043).
 DEFAULT_MODEL = "bge-m3"
 # Deliberately not a real model name: a corpus indexed with it must never be
 # searched with real embeddings, and the recorded name is what makes that visible.
@@ -101,7 +101,7 @@ class FakeEmbedder:
 class HttpEmbedder:
     """Calls an OpenAI-compatible `/v1/embeddings` endpoint.
 
-    The endpoint runs on the host serving the LLM (ADR 0041): transcript text
+    The endpoint runs on the host serving the LLM (ADR 0043): transcript text
     leaves the backend to reach it, so the connection must be a tunnel or an
     authenticated TLS proxy, and that host must not persist requests. This client
     never writes submitted text to the log, including on failure.

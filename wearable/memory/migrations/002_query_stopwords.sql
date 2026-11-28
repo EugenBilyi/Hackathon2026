@@ -1,4 +1,4 @@
--- Migration 002: stop words for parsing search queries only (ADR 0041, contracts/memory-v1.md).
+-- Migration 002: stop words for parsing search queries only (ADR 0043, contracts/memory-v1.md).
 --
 -- The index configuration `multi` has no stop words, so a function word in a
 -- question ("на", "the", "с") matched every chunk that contained it. Those

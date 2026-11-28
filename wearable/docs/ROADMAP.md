@@ -8,7 +8,7 @@ Status: working plan. Confirmed product and technical decisions are in `requirem
 - `phone/`: Android app; owns BLE reception, the local queue, upload to the server, and transcript history.
 - `shared/protocol/`: a small Gradle module containing only the BLE contract shared by the two Android apps.
 - `backend/`: a separate FastAPI server; does not depend on Android Gradle and gets versions of its HTTPS contract through documentation and tests.
-- `memory/`: session memory for the stage 5 demo (ADR 0041), its own Python project with database, migrations, seed and tests. The backend uses it only through `wearable_backend/memory_link.py` and runs as the plain MVP without it; it imports nothing from the backend.
+- `memory/`: session memory for the stage 5 demo (ADR 0043), its own Python project with database, migrations, seed and tests. The backend uses it only through `wearable_backend/memory_link.py` and runs as the plain MVP without it; it imports nothing from the backend.
 - `docs/`: requirements, roadmap, ADRs, and measurement results.
 
 For Android modules, pass dependencies through constructors; a DI framework is not needed until real complexity appears. Introduce interfaces at platform and external-service boundaries; do not create a separate layer for every class. Do not mix the project with the existing Cat Retail app.
@@ -135,10 +135,17 @@ Notes kept for later: speaker processing is feasible only on the server (one mon
 
 What runs where (PERUN API vs our own services): `deployment/supercomputer.md`.
 
-- For the hackathon, use the PERUN OpenAI-compatible endpoint with the `deepseek-v4.1-flash` model. The integration is a component inside `backend/wearable_backend/llm`, owned by the backend; see ADR 0038.
-- PERUN access is authenticated over HTTPS and the backend is the only component that owns its key. Base URL, key, model and timeout come from environment variables (`backend/.env`, not committed); do not expose the provider key to Android clients or n8n.
-- Prompts live in the backend package (`wearable_backend/llm/prompts/`), versioned; outputs are structured JSON (summary, action items with owner/date when stated, topics) validated before returning or saving.
-- Fallback for the demo if the supercomputer is unavailable: a smaller local model (Ollama/llama.cpp) behind the same API.
+- [x] PERUN OpenAI-compatible API with `deepseek-v4.1-flash` (`PERUN_MODEL`), integrated as `backend/wearable_backend/llm`, owned by the backend; see ADR 0038.
+- [x] Key, base URL, model and timeout from `backend/.env` (not committed); the PERUN key never reaches Android clients or n8n.
+- [x] Authenticated `POST /enrich`: transcript, timed segments, gaps and language in; validated JSON (summary, action items with owner/deadline as spoken, topics) out; `502` on invalid output or provider failure, `503` on missing configuration.
+- [x] Versioned prompt `wearable_backend/llm/prompts/enrichment.v2.txt` for en/uk/ru/sk and mixed speech, `[gap]` markers and prompt-injection resistance.
+- [x] STT hand-off: `EnrichmentRequest.from_transcript()` converts the 5.1 `Transcript` (segments, gaps, language); limits fit a 30-minute session.
+- [x] Fallback: `WEARABLE_LLM_BACKEND=local` switches to a local OpenAI-compatible server (Ollama/llama.cpp) with the same prompt, schema and validation.
+- [x] `wearable-llm-bench` and fixture transcripts (`docs/LLM/fixtures/`) for latency, tokens and quality checks.
+- [x] Real PERUN call verified on the second laptop (`200` with valid JSON, `503`, `502`).
+- [ ] Measure prompt v2 on all fixtures, a long real transcript and the local fallback; record in `measurements/llm.md`, then mark ADR 0038 accepted.
+
+Exit criterion: valid, source-consistent JSON for all fixtures in all four languages through PERUN; a 30-minute transcript fits the limits; the local fallback returns valid JSON for the same fixtures.
 
 ### 5.4 RAG database
 
@@ -147,7 +154,7 @@ What runs where (PERUN API vs our own services): `deployment/supercomputer.md`.
 - Multilingual embedding model served next to the LLM (for example `bge-m3` or `multilingual-e5-large`); chunking about 300–500 tokens with overlap, aligned to segment timestamps.
 - This changes ADR 0020/0021/0025: transcripts are no longer only on the phone and short-lived on the server. Write a new ADR before storing them: what is stored, where, for how long, how a user deletes a session from memory (deleting on the phone must delete chunks and summaries server-side), and that demo data is test recordings only.
 
-Status: implemented in `memory/` (ADR 0041, contract `docs/contracts/memory-v1.md`). PostgreSQL with pgvector, hybrid search with rank fusion over English, Russian, Slovak and Ukrainian, chunking on STT segment boundaries, embedding adapters (fake for offline work, OpenAI-compatible for `bge-m3`), `POST /ask`, `DELETE /sessions/{id}` with tombstones, the n8n callback `POST /jobs/{id}/enrichment` signed with HMAC, and indexing of every completed job with STT's exact timings and language. Indexing is gated on `MEMORY_DEMO_MODE=1`; a demo seed with checked questions is included. Not yet done: measuring retrieval quality and calibrating `max_distance` with the real embedding model (`docs/measurements/rag.md`), and the n8n flows do not call the callback yet.
+Status: implemented in `memory/` (ADR 0043, contract `docs/contracts/memory-v1.md`). PostgreSQL with pgvector, hybrid search with rank fusion over English, Russian, Slovak and Ukrainian, chunking on STT segment boundaries, embedding adapters (fake for offline work, OpenAI-compatible for `bge-m3`), `POST /ask`, `DELETE /sessions/{id}` with tombstones, the n8n callback `POST /jobs/{id}/enrichment` signed with HMAC, and indexing of every completed job with STT's exact timings and language. Indexing is gated on `MEMORY_DEMO_MODE=1`; a demo seed with checked questions is included. Not yet done: measuring retrieval quality and calibrating `max_distance` with the real embedding model (`docs/measurements/rag.md`), and the n8n flows do not call the callback yet.
 
 ### 5.5 Phone and watch UI for the demo
 

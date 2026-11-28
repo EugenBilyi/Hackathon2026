@@ -1,4 +1,4 @@
-"""Verification of signed callbacks from n8n (ADR 0041, contracts/memory-v1.md).
+"""Verification of signed callbacks from n8n (ADR 0043, contracts/memory-v1.md).
 
 Same scheme as the backend's outgoing webhooks to n8n
 (`wearable_backend/orchestration/n8n.py`), so one signing step in n8n serves
