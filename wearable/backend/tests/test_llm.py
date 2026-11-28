@@ -172,26 +172,27 @@ def test_endpoint_returns_503_for_missing_configuration(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("configuration", "detail"),
+    ("api_key", "timeout", "detail"),
     [
-        ({"WEARABLE_LLM_BACKEND": "perun", "PERUN_API_KEY": ""}, "PERUN_API_KEY is required"),
-        (
-            {"WEARABLE_LLM_BACKEND": "perun", "PERUN_API_KEY": "test-key", "PERUN_TIMEOUT_SECONDS": "invalid"},
-            "PERUN_TIMEOUT_SECONDS must be a number",
-        ),
+        ("", "300", "PERUN_API_KEY is required"),
+        ("test-key", "invalid", "PERUN_TIMEOUT_SECONDS must be a number"),
+        ("test-key", "0", "PERUN_TIMEOUT_SECONDS must be positive"),
     ],
 )
 def test_endpoint_returns_503_for_invalid_environment_configuration(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    configuration: dict[str, str],
+    api_key: str,
+    timeout: str,
     detail: str,
 ) -> None:
+    # Exercise the real env loader without a developer's backend/.env (it may select `local`).
     monkeypatch.setattr("wearable_backend.llm.config.load_backend_dotenv", lambda: None)
-    for name, value in configuration.items():
-        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("WEARABLE_LLM_BACKEND", "perun")
+    monkeypatch.setenv("PERUN_API_KEY", api_key)
+    monkeypatch.setenv("PERUN_TIMEOUT_SECONDS", timeout)
 
-    response = post_enrich(create_app(tmp_path / "jobs.db"), {"transcript": "Текст"})
+    response = post_enrich(create_app(tmp_path / "jobs.db"), {"transcript": "Текст встречи"})
 
     assert response.status_code == 503
     assert response.json() == {"detail": detail}

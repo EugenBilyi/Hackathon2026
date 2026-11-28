@@ -33,6 +33,10 @@ adb shell am instrument -w dev.wearable.phone.test/androidx.test.runner.AndroidJ
 
 Pairing: open both apps, tap **Find watch**, then **Pair watch** and confirm the same code on both devices, then **Provision companion**. On the watch, open stored recordings, pick one and choose **Send**. On the phone, **Language** sets the spoken language sent with uploads (Auto, English, Українська, Русский, Slovenčina); choose Slovenčina for Slovak, which Whisper does not detect reliably.
 
+## n8n orchestration scaffold
+
+Configuration for one n8n server (`demo`), signed webhook client, inactive workflow skeletons and setup instructions are in [n8n/README.md](n8n/README.md). Automatic transcript delivery, LLM/RAG processing and callbacks are not wired yet.
+
 ## Backend
 
 Requires Python 3.11 (the tested version; newer system Pythons may lack CTranslate2/PyAV wheels). The virtual environment lives in `backend/.venv`; recreate it if the system Python is upgraded.
