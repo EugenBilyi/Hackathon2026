@@ -30,6 +30,10 @@ class SessionDeleted(MemoryError_):
     """Raised when a session was deleted and must not be indexed again."""
 
 
+class SessionNotRegistered(MemoryError_):
+    """Raised when enrichment arrives for a session the backend never registered."""
+
+
 class DemoModeRequired(MemoryError_):
     """Raised when indexing is attempted without demo mode."""
 
@@ -82,6 +86,28 @@ ON CONFLICT (session_id) DO UPDATE SET
     action_items = excluded.action_items,
     tags = excluded.tags,
     is_test_data = excluded.is_test_data
+"""
+
+_REGISTER_SESSION = """
+INSERT INTO sessions (session_id, recorded_at, duration_ms, incomplete, language,
+                      timestamps_exact, is_test_data)
+VALUES (%s, %s, %s, %s, %s, %s, %s)
+ON CONFLICT (session_id) DO UPDATE SET
+    recorded_at = excluded.recorded_at,
+    duration_ms = excluded.duration_ms,
+    incomplete = excluded.incomplete,
+    language = excluded.language,
+    timestamps_exact = excluded.timestamps_exact,
+    is_test_data = excluded.is_test_data
+"""
+
+_APPLY_ENRICHMENT = """
+UPDATE sessions SET
+    summary = %s,
+    action_items = %s::jsonb,
+    tags = %s,
+    timestamps_exact = COALESCE(%s, timestamps_exact)
+WHERE session_id = %s
 """
 
 _INSERT_CHUNK = """
@@ -154,29 +180,97 @@ class MemoryStore:
     def demo_mode(self) -> bool:
         return self._demo_mode
 
-    def upsert_session(self, record: SessionRecord, chunks: Sequence[Chunk]) -> int:
-        """Replaces a session and its chunks in one transaction; returns the chunk count.
+    def register_session(self, record: SessionRecord) -> None:
+        """Creates or refreshes a session row from manifest and STT metadata.
 
-        Embeddings are produced before the transaction opens, so a call to the
-        embedding host never holds a database transaction open.
+        This is the only path that creates a session for the live pipeline: the
+        backend calls it when a job reaches `completed`, before n8n is notified.
+        It writes the metadata the backend owns and leaves the summary, tags and
+        chunks to `apply_enrichment`, so a re-run of the job cannot wipe them.
         """
-        if not self._demo_mode:
-            raise DemoModeRequired(
-                f"Indexing is refused unless the server runs with {DEMO_MODE_VARIABLE}=1 (ADR 0040).",
-            )
-        vectors = self._embedder.embed_documents([chunk.text for chunk in chunks]) if chunks else ()
-        if len(vectors) != len(chunks):
-            raise MemoryError_(f"Embedder returned {len(vectors)} vectors for {len(chunks)} chunks")
+        self._require_demo_mode()
         with self._lock:
             try:
                 with self._connection.cursor() as cursor:
+                    _refuse_if_deleted(cursor, record.session_id)
                     cursor.execute(
-                        "SELECT 1 FROM deleted_sessions WHERE session_id = %s", (record.session_id,),
+                        _REGISTER_SESSION,
+                        (
+                            record.session_id,
+                            record.recorded_at,
+                            record.duration_ms,
+                            record.incomplete,
+                            record.language,
+                            record.timestamps_exact,
+                            record.is_test_data,
+                        ),
                     )
-                    if cursor.fetchone() is not None:
-                        raise SessionDeleted(
-                            f"Session {record.session_id} was deleted and is not indexed again.",
+                self._connection.commit()
+            except Exception:
+                self._connection.rollback()
+                raise
+
+    def apply_enrichment(
+        self,
+        session_id: str,
+        chunks: Sequence[Chunk],
+        *,
+        summary: str | None = None,
+        action_items: Any | None = None,
+        tags: Sequence[str] | None = None,
+        timestamps_exact: bool | None = None,
+    ) -> int:
+        """Attaches enrichment and chunks to a registered session; returns the chunk count.
+
+        Never creates a session (ADR 0040): this path is reachable from n8n, so a
+        callback for an unknown identifier is refused rather than allowed to
+        conjure a session from nothing. A tombstoned identifier is refused before
+        the missing-row check, so a late callback after a delete reads as a
+        conflict, not as an unknown session. Chunks copy the session's language.
+        """
+        self._require_demo_mode()
+        vectors = self._embed(chunks)
+        with self._lock:
+            try:
+                with self._connection.cursor() as cursor:
+                    _refuse_if_deleted(cursor, session_id)
+                    cursor.execute(
+                        "SELECT language FROM sessions WHERE session_id = %s FOR UPDATE", (session_id,),
+                    )
+                    row = cursor.fetchone()
+                    if row is None:
+                        raise SessionNotRegistered(
+                            f"Session {session_id} is not registered; enrichment never creates one.",
                         )
+                    cursor.execute(
+                        _APPLY_ENRICHMENT,
+                        (
+                            summary,
+                            None if action_items is None else json.dumps(action_items),
+                            None if tags is None else list(tags),
+                            timestamps_exact,
+                            session_id,
+                        ),
+                    )
+                    self._replace_chunks(cursor, session_id, row[0], chunks, vectors)
+                self._connection.commit()
+            except Exception:
+                self._connection.rollback()
+                raise
+        return len(chunks)
+
+    def upsert_session(self, record: SessionRecord, chunks: Sequence[Chunk]) -> int:
+        """Writes a whole session in one transaction; returns the chunk count.
+
+        For seeding and tests only. The live pipeline splits this in two:
+        `register_session` from the backend, `apply_enrichment` from n8n.
+        """
+        self._require_demo_mode()
+        vectors = self._embed(chunks)
+        with self._lock:
+            try:
+                with self._connection.cursor() as cursor:
+                    _refuse_if_deleted(cursor, record.session_id)
                     cursor.execute(
                         _UPSERT_SESSION,
                         (
@@ -192,28 +286,51 @@ class MemoryStore:
                             record.is_test_data,
                         ),
                     )
-                    # Replace rather than merge: a re-run must not leave stale chunks
-                    # behind, which would show up twice in search.
-                    cursor.execute("DELETE FROM chunks WHERE session_id = %s", (record.session_id,))
-                    for chunk, vector in zip(chunks, vectors):
-                        cursor.execute(
-                            _INSERT_CHUNK,
-                            (
-                                record.session_id,
-                                chunk.index,
-                                chunk.start_ms,
-                                chunk.end_ms,
-                                chunk.text,
-                                record.language,
-                                _as_vector(vector),
-                                self._embedder.model,
-                            ),
-                        )
+                    self._replace_chunks(cursor, record.session_id, record.language, chunks, vectors)
                 self._connection.commit()
             except Exception:
                 self._connection.rollback()
                 raise
         return len(chunks)
+
+    def _require_demo_mode(self) -> None:
+        if not self._demo_mode:
+            raise DemoModeRequired(
+                f"Indexing is refused unless the server runs with {DEMO_MODE_VARIABLE}=1 (ADR 0040).",
+            )
+
+    def _embed(self, chunks: Sequence[Chunk]) -> tuple[Sequence[float], ...]:
+        """Embeds before any transaction opens, so the embedding host never holds one open."""
+        vectors = self._embedder.embed_documents([chunk.text for chunk in chunks]) if chunks else ()
+        if len(vectors) != len(chunks):
+            raise MemoryError_(f"Embedder returned {len(vectors)} vectors for {len(chunks)} chunks")
+        return tuple(vectors)
+
+    def _replace_chunks(
+        self,
+        cursor: Any,
+        session_id: str,
+        language: str | None,
+        chunks: Sequence[Chunk],
+        vectors: Sequence[Sequence[float]],
+    ) -> None:
+        # Replace rather than merge: a re-run must not leave stale chunks behind,
+        # which would show up twice in search.
+        cursor.execute("DELETE FROM chunks WHERE session_id = %s", (session_id,))
+        for chunk, vector in zip(chunks, vectors):
+            cursor.execute(
+                _INSERT_CHUNK,
+                (
+                    session_id,
+                    chunk.index,
+                    chunk.start_ms,
+                    chunk.end_ms,
+                    chunk.text,
+                    language,
+                    _as_vector(vector),
+                    self._embedder.model,
+                ),
+            )
 
     def delete_session(self, session_id: str) -> bool:
         """Removes a session and records a tombstone; returns whether a row was removed.
@@ -322,6 +439,12 @@ class MemoryStore:
     def close(self) -> None:
         with self._lock:
             self._connection.close()
+
+
+def _refuse_if_deleted(cursor: Any, session_id: str) -> None:
+    cursor.execute("SELECT 1 FROM deleted_sessions WHERE session_id = %s", (session_id,))
+    if cursor.fetchone() is not None:
+        raise SessionDeleted(f"Session {session_id} was deleted and is not indexed again.")
 
 
 def _as_vector(values: Sequence[float]) -> str:

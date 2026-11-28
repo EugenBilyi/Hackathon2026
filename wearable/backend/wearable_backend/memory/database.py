@@ -39,6 +39,15 @@ def connect(dsn: str | None = None) -> Any:
         ) from error
 
 
+def is_connection_error(error: BaseException) -> bool:
+    """True when the database connection itself failed, so reconnecting may help."""
+    try:
+        import psycopg
+    except ModuleNotFoundError:  # pragma: no cover - exercised when the dependency is absent.
+        return False
+    return isinstance(error, (psycopg.OperationalError, psycopg.InterfaceError))
+
+
 @contextmanager
 def connection(dsn: str | None = None) -> Iterator[Any]:
     """Opens a connection and closes it on exit, committing nothing implicitly."""

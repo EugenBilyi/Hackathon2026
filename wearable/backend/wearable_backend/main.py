@@ -13,6 +13,7 @@ from wearable_backend.jobs import (
     JobStore,
     validate_session_archive,
 )
+from wearable_backend.memory.api import MemoryProvider, memory_router
 from wearable_backend.stt import JobRunner, SpeechToText, default_stt
 from wearable_backend.tokens import TokenStore
 
@@ -21,11 +22,15 @@ def create_app(
     database_path: Path | None = None,
     stt: SpeechToText | None = None,
     ttl_seconds: int = RESULT_TTL_SECONDS,
+    memory: MemoryProvider | None = None,
 ) -> FastAPI:
     path = database_path or Path("data") / "jobs.db"
     store = JobStore(path, ttl_seconds)
     tokens = TokenStore(path)
     runner = JobRunner(store, stt or default_stt())
+    # Opens nothing until a memory endpoint is called, so the MVP path starts and
+    # runs without a memory database exactly as before.
+    memory_provider = memory or MemoryProvider()
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -33,6 +38,7 @@ def create_app(
         runner.close()
         store.close()
         tokens.close()
+        memory_provider.close()
 
     app = FastAPI(title="Wearable API", docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     app.state.store = store
@@ -77,6 +83,8 @@ def create_app(
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No result to acknowledge")
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
+    app.include_router(memory_router(require_token, memory_provider))
+    app.state.memory = memory_provider
     return app
 
 
