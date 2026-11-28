@@ -5,6 +5,7 @@
 - [n8n orchestration](../n8n/README.md): server connection scaffold, workflow templates, and where to obtain configuration and secrets.
 - [Session manifest contract v1](contracts/session-manifest-v1.md): fields and ZIP validation.
 - [BLE contract v1](contracts/ble-v1.md): metadata/data/ACK frames and MTU limits.
+- [Session memory contract v1](contracts/memory-v1.md): connection, HTTP API, search behaviour, schema, tools and privacy rules for the demo memory (ADR 0040).
 - [Watch ADB baseline snapshot](measurements/watch-baseline.md): actual OS version, battery level, and free space.
 - [Phone ADB baseline snapshot](measurements/phone-baseline.md): Pixel 7 API, BLE, and storage headroom.
 - [Watch recording trials](measurements/watch-recording.md): segmentation, recovery, and battery measurement.
@@ -70,3 +71,4 @@ For local development the server HTTPS certificate may be self-signed, but Andro
 - [0040: isolated n8n orchestration scaffold](adr/0040-n8n-orchestration-scaffold.md)
 - [0041: tracked n8n configuration and local .env](adr/0041-n8n-env-configuration.md)
 - [0042: single n8n server profile](adr/0042-single-n8n-server.md)
+- [0043: server-side session memory](adr/0043-server-side-session-memory.md)

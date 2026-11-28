@@ -8,6 +8,7 @@ Status: working plan. Confirmed product and technical decisions are in `requirem
 - `phone/`: Android app; owns BLE reception, the local queue, upload to the server, and transcript history.
 - `shared/protocol/`: a small Gradle module containing only the BLE contract shared by the two Android apps.
 - `backend/`: a separate FastAPI server; does not depend on Android Gradle and gets versions of its HTTPS contract through documentation and tests.
+- `memory/`: session memory for the stage 5 demo (ADR 0043), its own Python project with database, migrations, seed and tests. The backend uses it only through `wearable_backend/memory_link.py` and runs as the plain MVP without it; it imports nothing from the backend.
 - `docs/`: requirements, roadmap, ADRs, and measurement results.
 
 For Android modules, pass dependencies through constructors; a DI framework is not needed until real complexity appears. Introduce interfaces at platform and external-service boundaries; do not create a separate layer for every class. Do not mix the project with the existing Cat Retail app.
@@ -152,6 +153,8 @@ Exit criterion: valid, source-consistent JSON for all fixtures in all four langu
 - PostgreSQL with pgvector (already the agreed long-term direction); one table of sessions and one of chunks with `embedding`, `session_id`, `start_ms`/`end_ms`, text. Hybrid search: vector similarity plus PostgreSQL full-text for names and numbers.
 - Multilingual embedding model served next to the LLM (for example `bge-m3` or `multilingual-e5-large`); chunking about 300–500 tokens with overlap, aligned to segment timestamps.
 - This changes ADR 0020/0021/0025: transcripts are no longer only on the phone and short-lived on the server. Write a new ADR before storing them: what is stored, where, for how long, how a user deletes a session from memory (deleting on the phone must delete chunks and summaries server-side), and that demo data is test recordings only.
+
+Status: implemented in `memory/` (ADR 0043, contract `docs/contracts/memory-v1.md`). PostgreSQL with pgvector, hybrid search with rank fusion over English, Russian, Slovak and Ukrainian, chunking on STT segment boundaries, embedding adapters (fake for offline work, OpenAI-compatible for `bge-m3`), `POST /ask`, `DELETE /sessions/{id}` with tombstones, the n8n callback `POST /jobs/{id}/enrichment` signed with HMAC, and indexing of every completed job with STT's exact timings and language. Indexing is gated on `MEMORY_DEMO_MODE=1`; a demo seed with checked questions is included. Not yet done: measuring retrieval quality and calibrating `max_distance` with the real embedding model (`docs/measurements/rag.md`), and the n8n flows do not call the callback yet.
 
 ### 5.5 Phone and watch UI for the demo
 

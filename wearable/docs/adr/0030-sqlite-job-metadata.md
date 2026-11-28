@@ -1,6 +1,6 @@
 # ADR 0030: SQLite for jobs in the single-user MVP
 
-- Status: accepted
+- Status: accepted; partially superseded by ADR 0043 (pending its acceptance)
 - Scope: persistent server metadata
 
 ## Context

@@ -365,12 +365,17 @@ def default_stt() -> SpeechToText:
     return build_stt(SttConfig.from_env())
 
 
+# Receives the full STT result: timed segments, language, gaps.
+CompletionHook = Callable[[ValidatedSession, Transcript], None]
+
+
 class JobRunner:
     """Runs transcription off the request thread; session audio lives only in this process."""
 
-    def __init__(self, store: JobStore, stt: SpeechToText) -> None:
+    def __init__(self, store: JobStore, stt: SpeechToText, on_completed: CompletionHook | None = None) -> None:
         self._store = store
         self._stt = stt
+        self._on_completed = on_completed
         self._executor = ThreadPoolExecutor(max_workers=MAX_ACTIVE_JOBS, thread_name_prefix="stt")
         self._closed = threading.Event()
 
@@ -391,5 +396,15 @@ class JobRunner:
             _LOG.exception("Transcription failed for job %s", session.session_id)
             self._store.fail(session.session_id)
             return
-        # Only text is stored for now; persisting segments belongs to the RAG DB (roadmap 5.4).
+        # The job store keeps plain text for the phone. The timed segments and the
+        # language go to session memory through the hook (roadmap 5.4).
         self._store.complete(session.session_id, transcript.text)
+        if self._on_completed is None:
+            return
+        # Runs after the result is stored, so the phone gets its transcript
+        # whatever the hook does. A failure is logged by class name only: the
+        # hook handles transcript text, and a message could carry it.
+        try:
+            self._on_completed(session, transcript)
+        except Exception as error:
+            _LOG.warning("Post-completion hook failed for job %s: %s", session.session_id, type(error).__name__)
