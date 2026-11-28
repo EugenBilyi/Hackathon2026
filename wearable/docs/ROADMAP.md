@@ -119,9 +119,9 @@ Exit criterion: a 30-minute session is transcribed in under a minute on the supe
 
 ### 5.3 LLM on the supercomputer
 
-- Serve an open-weights instruction model with good Russian (for example Qwen-family or Llama-family 70B-class, or smaller if the GPU budget requires) through vLLM's OpenAI-compatible API, so n8n and the backend use one standard client and the model can be swapped.
-- Access only through a VPN/SSH tunnel or an authenticated reverse proxy with TLS; no public endpoint. Keys and URLs come from environment variables (`.env`, not committed).
-- Prompts live in the repository (`prompts/`), versioned; outputs are structured JSON (summary, action items with owner/date when stated, topics) validated before saving.
+- For the hackathon, use the PERUN OpenAI-compatible endpoint with the `deepseek-v4.1-flash` model. The integration is a component inside `backend/wearable_backend/llm`, owned by the backend; see ADR 0038.
+- PERUN access is authenticated over HTTPS and the backend is the only component that owns its key. Base URL, key, model and timeout come from environment variables (`backend/.env`, not committed); do not expose the provider key to Android clients or n8n.
+- Prompts live in the backend package (`wearable_backend/llm/prompts/`), versioned; outputs are structured JSON (summary, action items with owner/date when stated, topics) validated before returning or saving.
 - Fallback for the demo if the supercomputer is unavailable: a smaller local model (Ollama/llama.cpp) behind the same API.
 
 ### 5.4 RAG database

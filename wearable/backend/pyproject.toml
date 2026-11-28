@@ -12,6 +12,9 @@ dependencies = [
     "segno>=1.6,<2",
     "faster-whisper>=1.1.0,<2",
     "av>=11,<16",
+    "openai>=1.60,<3",
+    "pydantic>=2.9,<3",
+    "python-dotenv>=1.0,<2",
 ]
 
 [project.scripts]
@@ -22,6 +25,9 @@ dev = ["httpx>=0.27,<1", "pytest>=8,<10"]
 
 [tool.setuptools.packages.find]
 include = ["wearable_backend*"]
+
+[tool.setuptools.package-data]
+"wearable_backend.llm.prompts" = ["*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

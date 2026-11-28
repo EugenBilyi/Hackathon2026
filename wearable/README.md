@@ -81,6 +81,16 @@ Keep the local root CA private key (`backend/certs/rootCA.key`) local and exclud
 
 The server stores job state and short-lived transcripts in `backend/data/jobs.db`. The uploaded archive is processed in memory, but the Faster-Whisper adapter currently writes each converted WAV segment to the operating system's temporary directory and does not explicitly remove it; see ADR 0020 for this known deviation from the no-audio-files policy. Restrict and clean that directory when testing real recordings. The local Faster-Whisper path needs no third-party service key and does not send audio to a remote STT provider.
 
+### PERUN LLM integration
+
+Transcript enrichment is isolated in the backend's `wearable_backend.llm` component. It uses
+PERUN's OpenAI-compatible API for a summary, action items and topics, validates the structured
+response, and keeps the API key in the ignored `backend/.env` file.
+
+Copy `backend/.env.example` to `backend/.env`, set `PERUN_API_KEY`, and run the existing backend.
+After authentication, clients can call `POST /enrich` with a transcript and segment timestamps.
+The component returns validated JSON containing `summary`, `action_items` and `topics`.
+
 ### Local Faster-Whisper
 
 The backend dependency set pins PyAV to `av>=11,<16`; newer PyAV releases currently break Faster-Whisper's `metadata_errors` argument. Install `ffmpeg` on the backend host (for Ubuntu/Debian: `sudo apt install ffmpeg`). The adapter converts each Ogg/Opus segment to 16 kHz mono PCM WAV with ffmpeg before transcription. The default model configuration is `tiny`, CPU, `int8`; the model may be downloaded on first startup.
