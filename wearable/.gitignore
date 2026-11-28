@@ -16,3 +16,4 @@ backend/certs/
 !.env.example
 data/
 *.egg-info/
+*.hprof

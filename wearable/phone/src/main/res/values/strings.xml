@@ -1,41 +1,121 @@
 <resources>
-    <string name="app_name">Wearable gateway</string>
-    <string name="ready">BLE protocol v%1$d\nReady</string>
-    <string name="find_watch">Find watch</string>
-    <string name="stop_scan">Stop scan</string>
-    <string name="scan_stopped">Scan stopped</string>
-    <string name="pair_watch">Pair watch</string>
-    <string name="provision_companion">Provision companion</string>
-    <string name="sessions">Sessions</string>
-    <string name="server">Server</string>
+    <string name="app_name">Wearable</string>
+
+    <!-- Common -->
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="clear">Clear</string>
+    <string name="more">More options</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied</string>
+    <string name="allow">Allow</string>
+    <string name="today">Today</string>
+    <string name="yesterday">Yesterday</string>
+    <string name="transcript">Transcript</string>
+
+    <!-- Navigation -->
+    <string name="tab_conversations">Conversations</string>
+    <string name="tab_ask">Ask</string>
+    <string name="tab_settings">Settings</string>
+
+    <!-- Status -->
+    <string name="watch">Watch</string>
+    <string name="watch_connected">Watch connected</string>
+    <string name="watch_receiving">Receiving · %1$d</string>
+    <string name="watch_not_nearby">Watch not nearby</string>
+    <string name="watch_connecting">Connecting…</string>
+    <string name="watch_needs_setup">Finish watch setup</string>
+    <string name="watch_not_set_up">Set up watch</string>
+    <string name="server_ready">Server ready</string>
+    <string name="server_configured">Checking server…</string>
+    <string name="server_unreachable">Server offline</string>
+    <string name="server_rejected">Access revoked</string>
+    <string name="server_not_set_up">No server</string>
+    <string name="language_chip">Language: %1$s</string>
+
+    <!-- Conversations -->
+    <string name="receiving_title">Receiving a recording</string>
+    <string name="receiving_body">%1$s received from the watch so far</string>
+    <string name="server_rejected_body">The server no longer accepts this phone. Scan a new setup QR from your admin.</string>
+    <string name="empty_title">No conversations yet</string>
+    <string name="empty_body">Set up your watch, then tap the record button on it. Recordings arrive here and turn into text.</string>
+    <string name="empty_body_ready">Tap the record button on your watch. When you stop, the recording comes here and turns into text.</string>
+    <string name="new_recording">New recording</string>
+    <string name="no_speech">No speech detected</string>
+    <string name="no_speech_body">The recording was too quiet or had no words. Try holding the watch closer when you speak.</string>
+    <string name="stage_ready">Ready</string>
+    <string name="stage_incomplete">Partly recorded</string>
+    <string name="stage_transcribing">Transcribing…</string>
+    <string name="stage_waiting_server">Waiting for server</string>
+    <string name="stage_needs_server">Needs a server</string>
+
+    <!-- Conversation -->
+    <plurals name="conversation_meta">
+        <item quantity="one">%1$s · %2$d part</item>
+        <item quantity="other">%1$s · %2$d parts</item>
+    </plurals>
+    <string name="share_transcript">Share transcript</string>
+    <string name="retry_upload">Send again</string>
+    <string name="retry_now">Retry now</string>
+    <string name="delete_conversation">Delete conversation</string>
+    <string name="delete_conversation_title">Delete conversation?</string>
+    <string name="delete_conversation_body">The transcript is removed from this phone. This cannot be undone.</string>
+    <string name="delete_pending_body">This recording has not been transcribed yet. Its audio will be lost. This cannot be undone.</string>
+    <string name="incomplete_title">Part of the recording is missing</string>
+    <string name="incomplete_body">The watch could not save everything. Missing parts are marked in the text.</string>
+    <string name="gap_marker">[missing audio]</string>
+    <string name="audio_released">Audio was deleted from the phone after transcription. Only the text is kept.</string>
+    <string name="pending_transcribing_title">Transcribing on your server</string>
+    <string name="pending_transcribing_body">This usually takes a few seconds per minute of audio. The text appears here by itself.</string>
+    <string name="pending_waiting_title">Waiting for the server</string>
+    <string name="pending_waiting_body">The server cannot be reached right now. The recording is safe on this phone and will be sent automatically.</string>
+    <string name="pending_needs_server_title">Connect a server to get text</string>
+    <string name="pending_needs_server_body">The recording is safe on this phone. Scan a setup QR in Settings to start transcription.</string>
+
+    <!-- Ask -->
+    <string name="ask_placeholder">Search your conversations</string>
+    <string name="ask_intro_title">Ask about your conversations</string>
+    <string name="ask_intro_body">Find what was said by any word, in any of your languages. Asking questions in your own words is coming with conversation memory.</string>
+    <plurals name="ask_count">
+        <item quantity="one">%1$d transcript on this phone</item>
+        <item quantity="other">%1$d transcripts on this phone</item>
+    </plurals>
+    <plurals name="ask_results">
+        <item quantity="one">%1$d conversation</item>
+        <item quantity="other">%1$d conversations</item>
+    </plurals>
+    <plurals name="ask_matches">
+        <item quantity="one">%1$d match</item>
+        <item quantity="other">%1$d matches</item>
+    </plurals>
+    <string name="ask_no_results">Nothing found for “%1$s”</string>
+    <string name="ask_no_results_hint">Try another word or a shorter form of it.</string>
+
+    <!-- Settings -->
+    <string name="section_watch">Watch</string>
+    <string name="section_transcription">Transcription</string>
+    <string name="section_server">Server</string>
+    <string name="section_data">Data</string>
+    <string name="reconnect">Reconnect</string>
+    <string name="connect">Connect</string>
+    <string name="set_up_watch">Set up a watch</string>
+    <string name="set_up_watch_detail">Pair a new watch or repeat the setup</string>
+    <string name="speech_language">Spoken language</string>
+    <string name="speech_language_hint">Auto works for English, Ukrainian and Russian. Choose Slovak yourself: it is not detected reliably.</string>
+    <string name="scan_setup_qr">Scan setup QR</string>
+    <string name="scan_setup_qr_detail">From your admin\'s wearable-admin issue</string>
+    <string name="enter_server_manually">Enter server manually</string>
     <string name="server_address">HTTPS address</string>
     <string name="server_token">Access token</string>
-    <string name="server_ready">Server configured</string>
-    <string name="invalid_server">Enter a valid HTTPS address and token</string>
-    <string name="no_ready_sessions">No completed sessions</string>
-    <string name="awaiting_transcript">Awaiting transcript</string>
-    <string name="send_session">Send</string>
-    <string name="sending_session">Sending session</string>
-    <string name="processing_session">Processing</string>
-    <string name="transcript_saved">Transcript saved</string>
-    <string name="incomplete_transcript">Incomplete recording\n\n%1$s</string>
-    <string name="upload_failed">Unable to send session, will retry</string>
-    <string name="token_rejected">Server token rejected, scan a new setup code</string>
-    <string name="confirm_server">Send recordings to %1$s?</string>
-    <string name="session_history">Session history</string>
-    <string name="view_transcript">View transcript</string>
-    <string name="delete_transcript">Delete transcript</string>
-    <string name="delete_session">Delete session</string>
-    <string name="delete_all_history">Delete all history</string>
-    <string name="pending_session">Pending upload</string>
-    <string name="transcript_available">Transcript ready</string>
-    <string name="delete_history_confirm">Delete all stored sessions and transcripts?</string>
-    <string name="delete_session_confirm">Delete this session and its files?</string>
-    <string name="delete_transcript_confirm">Delete transcript and keep audio only until it is acknowledged?</string>
-    <string name="link_channel">Watch link</string>
-    <string name="link_active">Watch link active</string>
-    <string name="speech_language">Spoken language</string>
-    <string name="speech_language_value">Language: %1$s</string>
+    <string name="delete_all">Delete all conversations</string>
+    <string name="delete_all_detail">Removes transcripts and any recordings still on this phone</string>
+    <string name="delete_all_title">Delete all conversations?</string>
+    <string name="delete_all_body">All transcripts and recordings that were not transcribed yet are removed from this phone. This cannot be undone.</string>
+    <string name="about_line">Wearable %1$s · BLE protocol v%2$d</string>
+    <string name="link_detail">Link: %1$s</string>
     <string-array name="speech_languages">
         <item>Auto</item>
         <item>English</item>
@@ -43,4 +123,63 @@
         <item>Русский</item>
         <item>Slovenčina</item>
     </string-array>
+
+    <!-- Onboarding -->
+    <string name="step_of">Step %1$d of %2$d</string>
+    <string name="welcome_title">Capture conversations from your wrist</string>
+    <string name="welcome_body">Wearable records on your watch and turns conversations into text you can read and search on this phone.</string>
+    <string name="feature_record">Record with one tap on the watch</string>
+    <string name="feature_transfer">Recordings move to your phone over Bluetooth</string>
+    <string name="feature_read">Read, search and share transcripts</string>
+    <string name="welcome_permissions">Wearable needs Bluetooth access to find your watch. Location is never used.</string>
+    <string name="get_started">Get started</string>
+    <string name="allow_bluetooth">Allow Bluetooth</string>
+    <string name="watch_start_title">Connect your watch</string>
+    <string name="watch_start_body">Open Wearable on your watch and keep it next to this phone.</string>
+    <string name="watch_searching_title">Looking for your watch</string>
+    <string name="watch_searching_body">Make sure Wearable is open on the watch.</string>
+    <string name="watch_connecting_title">Connecting</string>
+    <string name="watch_connecting_body">Talking to your watch…</string>
+    <string name="watch_found_title">Watch found</string>
+    <string name="watch_found_body">Pair them so that only this phone can receive your recordings.</string>
+    <string name="watch_pairing_title">Confirm the code</string>
+    <string name="watch_pairing_body">A pairing code appears on the phone and on the watch. Check that they match and confirm on both.</string>
+    <string name="watch_authorize_title">One more step</string>
+    <string name="watch_authorize_body">Create a private key shared by this phone and your watch.</string>
+    <string name="watch_authorizing_title">Securing the connection</string>
+    <string name="watch_authorizing_body">This takes a moment.</string>
+    <string name="watch_ready_title">Watch connected</string>
+    <string name="watch_ready_body">Recordings will come to this phone automatically when the watch is near.</string>
+    <string name="find_watch">Find watch</string>
+    <string name="pair_watch">Pair with watch</string>
+    <string name="connect_securely">Connect securely</string>
+    <string name="please_wait">Please wait…</string>
+    <string name="continue_label">Continue</string>
+    <string name="server_step_title">Connect to your server</string>
+    <string name="server_step_body">Your server turns recordings into text. Ask your admin for a setup QR code.</string>
+    <string name="server_step_done_title">Server connected</string>
+    <string name="server_step_done_body">Recordings will be sent here for transcription:</string>
+    <string name="enter_manually">Enter manually</string>
+    <string name="skip_for_now">Skip for now</string>
+    <string name="scan_another_qr">Scan another QR</string>
+    <string name="done_title">You\'re all set</string>
+    <string name="done_body">Tap the record button on your watch. When you stop, the recording comes to this phone and turns into text.</string>
+    <string name="start_using">Start using Wearable</string>
+
+    <!-- Server setup -->
+    <string name="confirm_server_title">Use this server?</string>
+    <string name="confirm_server">Recordings will be sent to %1$s for transcription.</string>
+    <string name="use_server">Use server</string>
+    <string name="server_saved">Server saved</string>
+    <string name="invalid_server">Enter a valid HTTPS address and token</string>
+    <string name="invalid_setup_code">This is not a Wearable setup code</string>
+    <string name="scanner_unavailable">QR scanner is not available</string>
+    <string name="server_not_configured">Set up a server first</string>
+    <string name="server_unreachable_retry">Server not reachable. Will retry automatically.</string>
+    <string name="token_rejected">Server rejected this phone. Scan a new setup QR.</string>
+    <string name="upload_failed">Could not send the recording. Will retry.</string>
+
+    <!-- Notifications -->
+    <string name="link_channel">Watch link</string>
+    <string name="link_active">Connected to watch</string>
 </resources>

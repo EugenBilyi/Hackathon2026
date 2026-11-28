@@ -20,16 +20,26 @@ internal class SyncWorker(context: Context, parameters: WorkerParameters) : Work
         try {
             val sync = BackendSync(store, HttpsJobsApi(config.server, config.token, SpeechLanguageStore(applicationContext).get()))
             var pending = false
+            var unreachable = false
+            var reached = false
             for (sessionId in store.pendingSync()) {
                 if (isStopped) return Result.retry()
                 try {
                     if (sync.sync(sessionId) == null) pending = true
+                    reached = true
                 } catch (_: UnauthorizedException) {
+                    PhoneEvents.serverResult(applicationContext, ServerHealth.Rejected)
+                    PhoneEvents.sessionsChanged()
                     return Result.failure()
                 } catch (_: IOException) {
                     pending = true
+                    unreachable = true
                 }
             }
+            if (reached || unreachable) {
+                PhoneEvents.serverResult(applicationContext, if (unreachable && !reached) ServerHealth.Unreachable else ServerHealth.Ok)
+            }
+            PhoneEvents.sessionsChanged()
             PhoneLinkService.active()?.notifyTranscriptsReady()
             return if (pending) Result.retry() else Result.success()
         } finally {

@@ -1,108 +1,127 @@
 package dev.wearable.phone
 
 import android.Manifest
-import android.app.Activity
-import android.app.AlertDialog
-import android.bluetooth.BluetoothManager
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.text.InputType
-import android.text.format.DateFormat
-import android.view.Gravity
-import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.TextView
-import dev.wearable.protocol.BleProtocol
-import org.json.JSONObject
-import java.io.File
-import java.util.Locale
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.lifecycle.lifecycleScope
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+import dev.wearable.phone.ui.PhoneActions
+import dev.wearable.phone.ui.PhoneApp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.util.UUID
 
-class MainActivity : Activity() {
-    private data class SessionSummary(
-        val id: UUID,
-        val capturedAt: Long,
-        val durationMs: Long,
-        val segmentCount: Int,
-        val transcript: String?,
-        val incomplete: Boolean,
-        val acknowledged: Boolean,
-    ) {
-        val statusLabel: String
-            get() = when {
-                transcript != null -> "Transcript ready"
-                acknowledged -> "Awaiting transcript"
-                else -> "Pending upload"
-            }
-    }
-    private lateinit var status: TextView
-    private lateinit var scanner: BleWatchScanner
-    private lateinit var scanButton: Button
-    private lateinit var pairButton: Button
-    private lateinit var provisionButton: Button
+class MainActivity : ComponentActivity() {
     private lateinit var serverConfig: ServerConfigStore
-    private lateinit var languageButton: Button
-    private var syncing = false
+    private lateinit var scanner: BleWatchScanner
+
+    /** A server read from a setup QR or link, waiting for the user to confirm its host. */
+    private val pendingServer = MutableStateFlow<ServerConfig?>(null)
+    private val message = MutableStateFlow<String?>(null)
+    private val permissionsGranted = MutableStateFlow(false)
+    private val syncing = MutableStateFlow(false)
+
+    private val permissionLauncher = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
+        permissionsGranted.value = hasLinkPermissions()
+        if (permissionsGranted.value) {
+            PhoneLinkService.start(this)
+            scanner.autoReconnect()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-
-        val padding = (24 * resources.displayMetrics.density).toInt()
-        status = TextView(this).apply {
-            text = getString(R.string.ready, BleProtocol.VERSION)
-            textSize = 16f
-            gravity = Gravity.CENTER
-        }
-        PhoneLinkService.statusListener = { message ->
-            runOnUiThread {
-                if (!isDestroyed) {
-                    status.text = message
-                    updateScanButton()
-                    pairButton.isEnabled = scanner.hasDevice
-                    provisionButton.isEnabled = scanner.canProvision
-                }
-            }
-        }
-        scanner = PhoneLinkService.scanner(applicationContext)
-        setContentView(LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(padding, padding, padding, padding)
-            addView(status)
-            scanButton = Button(this@MainActivity).apply { setOnClickListener { toggleScan() } }
-            addView(scanButton)
-            pairButton = Button(this@MainActivity).apply {
-                text = getString(R.string.pair_watch)
-                isEnabled = false
-                setOnClickListener { scanner.pair() }
-            }
-            addView(pairButton)
-            provisionButton = Button(this@MainActivity).apply {
-                text = getString(R.string.provision_companion)
-                isEnabled = false
-                setOnClickListener { scanner.provision() }
-            }
-            addView(provisionButton)
-            addView(Button(this@MainActivity).apply {
-                text = getString(R.string.sessions)
-                setOnClickListener { showSessions() }
-            })
-            addView(Button(this@MainActivity).apply {
-                text = getString(R.string.server)
-                setOnClickListener { configureServer() }
-            })
-            languageButton = Button(this@MainActivity).apply { setOnClickListener { chooseLanguage() } }
-            addView(languageButton)
-        })
-        updateLanguageButton()
-        updateScanButton()
         serverConfig = ServerConfigStore(applicationContext)
+        scanner = PhoneLinkService.scanner(applicationContext)
+        PhoneEvents.restoreServer(applicationContext)
+        permissionsGranted.value = hasLinkPermissions()
+        val settings = AppSettings(applicationContext)
+        // Installs from before the setup wizard already have a watch and a server.
+        if (!settings.onboarded && scanner.isProvisioned && serverConfig.get() != null) settings.onboarded = true
         if (serverConfig.get() != null) SyncWorker.schedule(applicationContext)
+
+        val actions = object : PhoneActions {
+            override fun requestPermissions() = permissionLauncher.launch(linkPermissions())
+            override fun findWatch() = this@MainActivity.findWatch()
+            override fun pairWatch() { scanner.pair() }
+            override fun authorizeWatch() { scanner.provision() }
+            override fun scanServerQr() = this@MainActivity.scanServerQr()
+            override fun enterServer(address: String, token: String): Boolean = runCatching {
+                ServerConfig(address.trim(), token.trim()).also { HttpsJobsApi(it.server, it.token) }
+            }.onSuccess { saveServer(it) }.isSuccess
+            override fun confirmServer(accept: Boolean) {
+                val config = pendingServer.value
+                pendingServer.value = null
+                if (accept && config != null) saveServer(config)
+            }
+            override fun syncNow(sessionId: UUID?) = this@MainActivity.syncNow(sessionId)
+            override fun delete(sessionId: UUID) = this@MainActivity.delete(sessionId)
+            override fun deleteAll() = this@MainActivity.deleteAll()
+            override fun setSpeechLanguage(code: String?) = SpeechLanguageStore(applicationContext).set(code)
+            override fun copy(text: String) {
+                getSystemService(ClipboardManager::class.java)
+                    .setPrimaryClip(ClipData.newPlainText(getString(R.string.transcript), text))
+                if (Build.VERSION.SDK_INT < 33) message.value = getString(R.string.copied)
+            }
+            override fun share(text: String) {
+                val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+                startActivity(Intent.createChooser(send, getString(R.string.share_transcript)))
+            }
+            override fun finishOnboarding() { settings.onboarded = true }
+            override fun restartOnboarding() { settings.onboarded = false }
+            override fun dismissMessage() { message.value = null }
+        }
+        setContent {
+            PhoneApp(
+                onboarded = settings.onboarded,
+                pendingServer = pendingServer,
+                message = message,
+                permissionsGranted = permissionsGranted,
+                syncing = syncing,
+                actions = actions,
+            )
+        }
         handleSetup(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        permissionsGranted.value = hasLinkPermissions()
+        if (permissionsGranted.value && scanner.isProvisioned) {
+            PhoneLinkService.start(this)
+            scanner.autoReconnect()
+        } else {
+            scanner.publish()
+        }
+        PhoneEvents.sessionsChanged()
+        checkServer()
+    }
+
+    /** Refreshes the server chip on open; a revoked token is only learned from real requests. */
+    private fun checkServer() {
+        val config = serverConfig.get() ?: return
+        if (PhoneEvents.server.value == ServerHealth.Rejected) return
+        lifecycleScope.launch {
+            val reachable = withContext(Dispatchers.IO) {
+                runCatching { HttpsJobsApi(config.server, config.token).health() }.getOrDefault(false)
+            }
+            PhoneEvents.serverResult(applicationContext, if (reachable) ServerHealth.Ok else ServerHealth.Unreachable)
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -113,296 +132,122 @@ class MainActivity : Activity() {
     private fun handleSetup(intent: Intent?) {
         val uri: Uri = intent?.data ?: return
         intent.data = null
-        val config = runCatching { ServerConfig.fromSetupUri(uri) }.getOrElse {
-            status.text = getString(R.string.invalid_server)
-            return
-        }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.server)
-            .setMessage(getString(R.string.confirm_server, Uri.parse(config.server).host))
-            .setPositiveButton(android.R.string.ok) { _, _ -> saveServer(config) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
+        acceptSetupUri(uri)
+    }
+
+    private fun acceptSetupUri(uri: Uri) {
+        runCatching { ServerConfig.fromSetupUri(uri) }
+            .onSuccess { pendingServer.value = it }
+            .onFailure { message.value = getString(R.string.invalid_setup_code) }
+    }
+
+    private fun scanServerQr() {
+        val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+        GmsBarcodeScanning.getClient(this, options).startScan()
+            .addOnSuccessListener { barcode ->
+                val raw = barcode.rawValue
+                if (raw == null) message.value = getString(R.string.invalid_setup_code) else acceptSetupUri(Uri.parse(raw))
+            }
+            .addOnFailureListener { message.value = getString(R.string.scanner_unavailable) }
     }
 
     private fun saveServer(config: ServerConfig) {
         runCatching { serverConfig.put(config) }
             .onSuccess {
-                status.text = getString(R.string.server_ready)
+                PhoneEvents.serverResult(applicationContext, ServerHealth.Unknown)
+                message.value = getString(R.string.server_saved)
                 SyncWorker.schedule(applicationContext)
             }
-            .onFailure { status.text = getString(R.string.invalid_server) }
+            .onFailure { message.value = getString(R.string.invalid_server) }
     }
 
-    override fun onDestroy() {
-        PhoneLinkService.statusListener = null
-        super.onDestroy()
-    }
-
-    private fun showSessions() {
-        val store = PhoneQueueStore(applicationContext)
-        val sessions = try { buildSessionSummaries(store) } finally { store.close() }
-        if (sessions.isEmpty()) {
-            status.text = getString(R.string.no_ready_sessions)
-            return
-        }
-        val items = sessions.map { summary ->
-            val date = DateFormat.format("yyyy-MM-dd HH:mm", summary.capturedAt).toString()
-            val duration = formatDuration(summary.durationMs)
-            val state = summary.statusLabel
-            "$date • $duration • $state"
-        }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle(R.string.session_history)
-            .setItems(items) { _, position -> showSessionActions(sessions[position].id) }
-            .setNeutralButton(R.string.delete_all_history) { _, _ -> deleteAllSessions() }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun buildSessionSummaries(store: PhoneQueueStore): List<SessionSummary> {
-        return store.readySessions().mapNotNull { sessionId ->
-            val sessionDir = File(applicationContext.filesDir, "pending-audio/${sessionId}")
-            val manifestFile = File(sessionDir, "manifest.json")
-            if (!manifestFile.isFile) return@mapNotNull null
-            val transcript = store.transcript(sessionId)
-            val incomplete = store.transcriptIncomplete(sessionId) ?: false
-            val acknowledged = store.isReleased(sessionId)
-            val meta = parseSessionMetadata(manifestFile)
-            SessionSummary(sessionId, manifestFile.lastModified(), meta.first, meta.second, transcript, incomplete, acknowledged)
-        }.sortedByDescending { it.capturedAt }
-    }
-
-    private fun parseSessionMetadata(manifest: File): Pair<Long, Int> {
-        val json = runCatching { JSONObject(manifest.readText()) }.getOrElse { return 0L to 0 }
-        val segments = json.optJSONArray("segments") ?: return 0L to 0
-        var totalDurationMs = 0L
-        for (index in 0 until segments.length()) {
-            totalDurationMs += segments.getJSONObject(index).optLong("duration_ms", 0L)
-        }
-        return totalDurationMs to segments.length()
-    }
-
-    private fun formatDuration(totalDurationMs: Long): String {
-        val totalSeconds = (totalDurationMs / 1000L).coerceAtLeast(0L)
-        val minutes = totalSeconds / 60
-        val seconds = totalSeconds % 60
-        return String.format(Locale.US, "%d:%02d", minutes, seconds)
-    }
-
-    private fun showSessionActions(sessionId: UUID) {
-        val store = PhoneQueueStore(applicationContext)
-        val summary = try { buildSessionSummaries(store).firstOrNull { it.id == sessionId } } finally { store.close() }
-        if (summary == null) {
-            status.text = getString(R.string.no_ready_sessions)
-            return
-        }
-        val actions = buildList {
-            add(getString(R.string.view_transcript))
-            add(getString(R.string.send_session))
-            if (summary.transcript != null) add(getString(R.string.delete_transcript))
-            add(getString(R.string.delete_session))
-        }.toTypedArray()
-        AlertDialog.Builder(this)
-            .setTitle(summary.id.toString())
-            .setItems(actions) { _, position ->
-                when (actions[position]) {
-                    getString(R.string.view_transcript) -> showSession(sessionId)
-                    getString(R.string.send_session) -> sync(sessionId)
-                    getString(R.string.delete_transcript) -> deleteTranscript(sessionId)
-                    getString(R.string.delete_session) -> deleteSession(sessionId)
-                }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun showSession(sessionId: UUID) {
-        val store = PhoneQueueStore(applicationContext)
-        val transcript: String?
-        val incomplete: Boolean?
-        try {
-            transcript = store.transcript(sessionId)
-            incomplete = store.transcriptIncomplete(sessionId)
-        } finally { store.close() }
-        val message = if (incomplete == true && transcript != null) getString(R.string.incomplete_transcript, transcript)
-        else transcript ?: getString(R.string.awaiting_transcript)
-        AlertDialog.Builder(this)
-            .setTitle(sessionId.toString())
-            .setMessage(message)
-            .setPositiveButton(R.string.send_session) { _, _ -> sync(sessionId) }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun deleteTranscript(sessionId: UUID) {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.delete_transcript)
-            .setMessage(R.string.delete_transcript_confirm)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val store = PhoneQueueStore(applicationContext)
-                try {
-                    store.deleteTranscript(sessionId)
-                    status.text = getString(R.string.transcript_saved)
-                } catch (e: IllegalStateException) {
-                    status.text = e.message ?: getString(R.string.upload_failed)
-                } finally { store.close() }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun deleteSession(sessionId: UUID) {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.delete_session)
-            .setMessage(R.string.delete_session_confirm)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val store = PhoneQueueStore(applicationContext)
-                try {
-                    store.deleteSession(sessionId)
-                    status.text = getString(R.string.no_ready_sessions)
-                } finally { store.close() }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun deleteAllSessions() {
-        AlertDialog.Builder(this)
-            .setTitle(R.string.delete_all_history)
-            .setMessage(R.string.delete_history_confirm)
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val store = PhoneQueueStore(applicationContext)
-                try {
-                    store.deleteAllSessions()
-                    status.text = getString(R.string.no_ready_sessions)
-                } finally { store.close() }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun configureServer(after: UUID? = null) {
-        val padding = (20 * resources.displayMetrics.density).toInt()
-        val address = EditText(this).apply {
-            hint = getString(R.string.server_address)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
-        }
-        val token = EditText(this).apply {
-            hint = getString(R.string.server_token)
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
-        }
-        AlertDialog.Builder(this)
-            .setTitle(R.string.server)
-            .setView(LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(padding, 0, padding, 0)
-                addView(address)
-                addView(token)
-            })
-            .setPositiveButton(android.R.string.ok) { _, _ ->
-                val configured = runCatching { ServerConfig(address.text.toString().trim(), token.text.toString()).also {
-                    HttpsJobsApi(it.server, it.token)
-                } }
-                token.text.clear()
-                configured.onSuccess {
-                    saveServer(it)
-                    if (after != null) sync(after)
-                }.onFailure { status.text = getString(R.string.invalid_server) }
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun chooseLanguage() {
-        val store = SpeechLanguageStore(applicationContext)
-        val codes = listOf<String?>(null) + SpeechLanguageStore.CODES
-        val labels = resources.getStringArray(R.array.speech_languages)
-        AlertDialog.Builder(this)
-            .setTitle(R.string.speech_language)
-            .setSingleChoiceItems(labels, codes.indexOf(store.get())) { dialog, which ->
-                store.set(codes[which])
-                updateLanguageButton()
-                dialog.dismiss()
-            }
-            .setNegativeButton(android.R.string.cancel, null)
-            .show()
-    }
-
-    private fun updateLanguageButton() {
-        val code = SpeechLanguageStore(applicationContext).get()
-        val labels = resources.getStringArray(R.array.speech_languages)
-        languageButton.text = getString(R.string.speech_language_value, labels[SpeechLanguageStore.CODES.indexOf(code) + 1])
-    }
-
-    private fun sync(sessionId: UUID) {
-        if (syncing) return
-        val config = serverConfig.get() ?: run {
-            configureServer(sessionId)
-            return
-        }
-        val language = SpeechLanguageStore(applicationContext).get()
-        syncing = true
-        status.text = getString(R.string.sending_session)
-        Thread({
-            val store = PhoneQueueStore(applicationContext)
-            val result = try {
-                runCatching { BackendSync(store, HttpsJobsApi(config.server, config.token, language)).sync(sessionId) }
-            } finally { store.close() }
-            runOnUiThread {
-                syncing = false
-                if (isDestroyed) return@runOnUiThread
-                result.onSuccess { transcript ->
-                    status.text = getString(if (transcript == null) R.string.processing_session else R.string.transcript_saved)
-                    if (transcript != null) showSession(sessionId) else SyncWorker.schedule(applicationContext)
-                }.onFailure { error ->
-                    status.text = getString(if (error is UnauthorizedException) R.string.token_rejected else R.string.upload_failed)
-                    if (error !is UnauthorizedException) SyncWorker.schedule(applicationContext)
-                }
-            }
-        }, "phone-backend-sync").start()
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        if (requestCode == 1 && grantResults.all { it == PackageManager.PERMISSION_GRANTED }) {
-            PhoneLinkService.start(this)
-            scanner.start()
-        }
-    }
-
-    private fun startScan() {
-        if (Build.VERSION.SDK_INT >= 31 &&
-            (checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED ||
-                checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED)
-        ) {
-            requestPermissions(arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT), 1)
-            return
-        }
-        if (Build.VERSION.SDK_INT < 31 && checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION), 1)
+    private fun findWatch() {
+        if (!hasLinkPermissions()) {
+            permissionLauncher.launch(linkPermissions())
             return
         }
         PhoneLinkService.start(this)
-        scanner.start()
-        updateScanButton()
+        if (!scanner.isScanning) scanner.start()
     }
 
-    private fun toggleScan() {
-        if (scanner.isScanning) {
-            scanner.stop()
-            status.text = getString(R.string.scan_stopped)
-            updateScanButton()
+    /** Uploads one session, or all pending ones, right now instead of waiting for WorkManager. */
+    private fun syncNow(sessionId: UUID?) {
+        val config = serverConfig.get() ?: run {
+            message.value = getString(R.string.server_not_configured)
+            return
+        }
+        if (syncing.value) return
+        syncing.value = true
+        val language = SpeechLanguageStore(applicationContext).get()
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val store = PhoneQueueStore(applicationContext)
+                try {
+                    val sync = BackendSync(store, HttpsJobsApi(config.server, config.token, language))
+                    val ids = sessionId?.let { listOf(it) } ?: store.pendingSync()
+                    runCatching { ids.forEach { sync.sync(it) } }
+                } finally {
+                    store.close()
+                }
+            }
+            syncing.value = false
+            result.onSuccess {
+                PhoneEvents.serverResult(applicationContext, ServerHealth.Ok)
+            }.onFailure { error ->
+                when (error) {
+                    is UnauthorizedException -> {
+                        PhoneEvents.serverResult(applicationContext, ServerHealth.Rejected)
+                        message.value = getString(R.string.token_rejected)
+                    }
+                    is IOException -> {
+                        PhoneEvents.serverResult(applicationContext, ServerHealth.Unreachable)
+                        message.value = getString(R.string.server_unreachable_retry)
+                    }
+                    else -> message.value = getString(R.string.upload_failed)
+                }
+            }
+            SyncWorker.schedule(applicationContext)
+            PhoneEvents.sessionsChanged()
+            PhoneLinkService.active()?.notifyTranscriptsReady()
+        }
+    }
+
+    private fun delete(sessionId: UUID) {
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                val store = PhoneQueueStore(applicationContext)
+                try {
+                    if (store.isReleased(sessionId)) store.deleteTranscript(sessionId) else store.deleteSession(sessionId)
+                } finally {
+                    store.close()
+                }
+            }
+            PhoneEvents.sessionsChanged()
+        }
+    }
+
+    private fun deleteAll() {
+        lifecycleScope.launch {
+            withContext(Dispatchers.IO) {
+                val store = PhoneQueueStore(applicationContext)
+                try { store.deleteAllSessions() } finally { store.close() }
+            }
+            PhoneEvents.sessionsChanged()
+        }
+    }
+
+    private fun linkPermissions(): Array<String> = buildList {
+        if (Build.VERSION.SDK_INT >= 31) {
+            add(Manifest.permission.BLUETOOTH_SCAN)
+            add(Manifest.permission.BLUETOOTH_CONNECT)
         } else {
-            startScan()
+            add(Manifest.permission.ACCESS_FINE_LOCATION)
         }
-    }
+        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+    }.toTypedArray()
 
-    private fun updateScanButton() {
-        if (::scanButton.isInitialized) {
-            scanButton.text = getString(if (scanner.isScanning) R.string.stop_scan else R.string.find_watch)
-        }
-        if (::pairButton.isInitialized) pairButton.isEnabled = scanner.hasDevice
-        if (::provisionButton.isInitialized) provisionButton.isEnabled = scanner.canProvision
-    }
+    /** Notifications are optional; Bluetooth (or location before Android 12) is required. */
+    private fun hasLinkPermissions(): Boolean = linkPermissions()
+        .filter { it != Manifest.permission.POST_NOTIFICATIONS }
+        .all { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 }

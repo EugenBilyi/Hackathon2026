@@ -63,8 +63,8 @@ Update: added a local Faster-Whisper adapter (default `tiny`, CPU, `int8`), sele
 
 ## Further work plan
 
-1. Close out the remainder of stage 2: reception with the phone screen locked (manual), lack of space on the watch during transfer, BLE failure mid-segment with a subsequent retry. Automatic sending of completed recordings on connect instead of manual Send, with a setting.
-2. Phone UI for the MVP: a list of sessions with date and duration, transcript view, deletion of a single transcript and of the whole history (ADR 0025), explicit deletion of pending recordings with a warning (ADR 0005), sync status, and a clear error for a revoked token.
+1. Close out the remainder of stage 2: reception with the phone screen locked (manual), lack of space on the watch during transfer, BLE failure mid-segment with a subsequent retry. Automatic sending of completed recordings on connect, with a setting: done in 5.5 (ADR 0040).
+2. Phone UI for the MVP (done in 5.5, `ux/ui-design.md`): a list of sessions with date and duration, transcript view, deletion of a single transcript and of the whole history (ADR 0025), explicit deletion of pending recordings with a warning (ADR 0005), sync status, and a clear error for a revoked token.
 3. Server operations: persistent running (systemd or launchd), a trusted certificate for a permanent address (public CA or a CA profile with a limited lifetime), backups of tokens only, log rotation without transcript text. Keep CA private keys outside the project.
 4. Stage 4: done for normal recordings — real watch sessions in en/uk/ru/sk went through local Faster-Whisper to the phone (`measurements/stt.md`). Still to check on devices: an incomplete recording (`[gap]` marker) and audio retention on an STT failure. Separately, before connecting any external STT, decide on the provider, languages, cost, and retention policy; do not treat local Faster-Whisper as confirmation of those external conditions.
 5. MVP trials: daily watch battery drain in standby and while recording, a series of real sessions, scenarios from `requirements/MVP.md` not yet covered by tests; final measurements in `docs/measurements`.
@@ -148,8 +148,19 @@ What runs where (PERUN API vs our own services): `deployment/supercomputer.md`.
 
 ### 5.5 Phone and watch UI for the demo
 
-- Phone: summary and action items under each transcript; an "Ask" screen with answers that link to the source session and time.
-- Watch: "Summary ready" notification with the first action item.
+Design and screens: `ux/ui-design.md`. Automatic sending and reconnection: ADR 0040.
+
+- [x] Jetpack Compose UI on both devices (Material 3 on the phone, Compose for Wear OS on the watch), English, brand teal.
+- [x] Watch: one-tap record button with time arc against the 30-minute limit, link and transfer status, recordings waiting on the watch with their state, Send/Delete, Auto-send setting.
+- [x] Watch auto-send and phone auto-reconnect (ADR 0040); automatic companion provisioning after pairing.
+- [x] Phone setup wizard: permissions → find, pair and secure the watch → server by QR (Google code scanner) or manually → spoken language.
+- [x] Phone conversations list (grouped by day, state badges, pull to refresh), conversation screen (transcript, gaps, copy/share, retry, delete), settings.
+- [x] Ask screen with accent-insensitive search over transcripts on the phone; natural-language answers wait for RAG (5.4).
+- [x] First device check (`measurements/ui.md`): end-to-end record → auto-send → transcript works; seven issues found and fixed.
+- [ ] Remaining device checks listed in `measurements/ui.md` (short recording after watch reinstall, no-speech, clean-install wizard, queued auto-send, dark theme).
+- [ ] Phone: summary and action items under each transcript through backend `/enrich` (PERUN), stored with the transcript.
+- [ ] Watch: "Summary ready" notification with the first action item.
+- [ ] Ask: answers from RAG with links to the source conversation and time.
 
 ### Demo checklist
 

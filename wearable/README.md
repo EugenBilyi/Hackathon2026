@@ -15,13 +15,15 @@ Data lifecycle: the watch deletes a recording once the phone confirms the whole 
 
 ## Android
 
-Requires JDK 17 and Android SDK platform 36. The Gradle wrapper uses Gradle 8.13, Android Gradle Plugin 8.13.1 and Kotlin 2.2.10.
+Requires JDK 17 and Android SDK platform 36. The Gradle wrapper uses Gradle 8.13, Android Gradle Plugin 8.13.1 and Kotlin 2.2.10; the UI uses Jetpack Compose (BOM 2025.08.00, Material 3 on the phone, Wear Compose 1.4.1 on the watch). Gradle runs with a 3 GB heap (`gradle.properties`); less fails in D8 dex merging.
 
 ```sh
 ./gradlew :watch:assembleDebug :phone:assembleDebug
 ./gradlew :shared:protocol:testDebugUnitTest :watch:testDebugUnitTest
 ./gradlew :watch:lintDebug :phone:lintDebug
 ```
+
+Wireless adb to the watch is cut whenever the watch roams between access points or loses its gateway (Wear OS then restarts wireless debugging on a new port). On a multi-AP venue network, put the watch and the laptop on one access point, e.g. the phone's hotspot; see `docs/measurements/ui.md`.
 
 APKs: `watch/build/outputs/apk/debug/watch-debug.apk` and `phone/build/outputs/apk/debug/phone-debug.apk`. Phone queue and server config tests are instrumented and need a connected phone:
 
@@ -31,7 +33,7 @@ adb install -r phone/build/outputs/apk/androidTest/debug/phone-debug-androidTest
 adb shell am instrument -w dev.wearable.phone.test/androidx.test.runner.AndroidJUnitRunner
 ```
 
-Pairing: open both apps, tap **Find watch**, then **Pair watch** and confirm the same code on both devices, then **Provision companion**. On the watch, open stored recordings, pick one and choose **Send**. On the phone, **Language** sets the spoken language sent with uploads (Auto, English, Українська, Русский, Slovenčina); choose Slovenčina for Slovak, which Whisper does not detect reliably.
+First launch: the phone app opens a setup wizard — allow Bluetooth, open Wearable on the watch, tap **Find watch** and **Pair with watch**, confirm the same code on both devices (the secure companion handshake follows automatically), then scan the server's setup QR or enter it manually, and pick the spoken language (choose Slovenčina for Slovak, which Whisper does not detect reliably). After that, tap the record button on the watch; with **Auto-send** on (default), the recording goes to the phone after Stop and is transcribed without further steps. The phone reconnects to the watch by itself (ADR 0040). UI description: `docs/ux/ui-design.md`.
 
 ## Backend
 

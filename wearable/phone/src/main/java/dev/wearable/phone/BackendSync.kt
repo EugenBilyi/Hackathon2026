@@ -52,6 +52,9 @@ internal class HttpsJobsApi(
 
     override fun acknowledge(jobId: UUID): Boolean = request("POST", "jobs/$jobId/ack", null, 204) != null
 
+    /** Cheap reachability check for the status chip; throws IOException when the server is down. */
+    fun health(): Boolean = request("GET", "health", null, 200) != null
+
     private fun request(method: String, path: String, body: ByteArray?, expectedCode: Int): JSONObject? {
         val url = URI("https", null, base.host, base.port, "/$path", null, null).toURL()
         val connection = url.openConnection() as HttpsURLConnection
@@ -108,7 +111,8 @@ internal class BackendSync(private val store: PhoneQueueStore, private val jobs:
             result = jobs.result(sessionId) ?: return null
         }
         if (result.status != "completed") return null
-        val transcript = result.transcript ?: return null
+        // Silence gives an empty transcript; store a marker so the session completes instead of retrying forever.
+        val transcript = result.transcript?.ifBlank { NO_SPEECH } ?: return null
         store.saveTranscript(sessionId, transcript, result.incomplete)
         jobs.acknowledge(sessionId)
         store.markAcknowledged(sessionId)
@@ -116,7 +120,9 @@ internal class BackendSync(private val store: PhoneQueueStore, private val jobs:
         return transcript
     }
 
-    private companion object {
-        val RESUBMIT = setOf("interrupted", "failed", "expired")
+    companion object {
+        /** Stored when the server found no speech; shown by the UI as a localized note. */
+        const val NO_SPEECH = "[no speech]"
+        private val RESUBMIT = setOf("interrupted", "failed", "expired")
     }
 }
