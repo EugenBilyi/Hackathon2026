@@ -1,6 +1,6 @@
 # Session memory
 
-Searchable memory of past recordings for the stage 5 demo (ADR 0040): a PostgreSQL database with pgvector, the `wearable_memory` Python package, its migrations, demo data and tests. It is a separate project so the MVP backend's code stays free of it. The full reference, including the HTTP API, is [`docs/contracts/memory-v1.md`](../docs/contracts/memory-v1.md).
+Searchable memory of past recordings for the stage 5 demo (ADR 0041): a PostgreSQL database with pgvector, the `wearable_memory` Python package, its migrations, demo data and tests. It is a separate project so the MVP backend's code stays free of it. The full reference, including the HTTP API, is [`docs/contracts/memory-v1.md`](../docs/contracts/memory-v1.md).
 
 ## Layout
 
@@ -50,7 +50,7 @@ The database tests empty the memory tables. Reseed afterwards with `wearable-mem
 
 ## Wiping
 
-No backups of this database exist (ADR 0040), so both commands destroy the stored sessions for good.
+No backups of this database exist (ADR 0041), so both commands destroy the stored sessions for good.
 
 ```sh
 wearable-memory-wipe --yes        # drops the schema, container keeps running

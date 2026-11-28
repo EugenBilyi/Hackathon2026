@@ -8,7 +8,7 @@ Status: working plan. Confirmed product and technical decisions are in `requirem
 - `phone/`: Android app; owns BLE reception, the local queue, upload to the server, and transcript history.
 - `shared/protocol/`: a small Gradle module containing only the BLE contract shared by the two Android apps.
 - `backend/`: a separate FastAPI server; does not depend on Android Gradle and gets versions of its HTTPS contract through documentation and tests.
-- `memory/`: session memory for the stage 5 demo (ADR 0040), its own Python project with database, migrations, seed and tests. The backend uses it only through `wearable_backend/memory_link.py` and runs as the plain MVP without it; it imports nothing from the backend.
+- `memory/`: session memory for the stage 5 demo (ADR 0041), its own Python project with database, migrations, seed and tests. The backend uses it only through `wearable_backend/memory_link.py` and runs as the plain MVP without it; it imports nothing from the backend.
 - `docs/`: requirements, roadmap, ADRs, and measurement results.
 
 For Android modules, pass dependencies through constructors; a DI framework is not needed until real complexity appears. Introduce interfaces at platform and external-service boundaries; do not create a separate layer for every class. Do not mix the project with the existing Cat Retail app.

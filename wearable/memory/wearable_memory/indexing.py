@@ -1,4 +1,4 @@
-"""Indexing of a finished transcription job (step 8 of stage 5.4, ADR 0040).
+"""Indexing of a finished transcription job (step 8 of stage 5.4, ADR 0041).
 
 Takes plain values rather than backend types, so this package stays free of
 the backend: the backend adapts its job and manifest to these arguments.
@@ -38,15 +38,16 @@ def index_completed_session(
 ) -> IndexOutcome:
     """Registers a completed session and indexes its transcript in one transaction.
 
-    `spans` are the manifest's `(start_ms, duration_ms)` pairs. A plain-string
-    transcript, which is what STT returns until stage 5.1, is spread over them
-    by duration and marked inexact. A `Transcript` is used as it is.
+    `spans` are the manifest's `(start_ms, duration_ms)` pairs. A `Transcript`
+    with timed segments is used as it is. A plain string, from an STT adapter
+    that reports no timings, is spread over the spans by duration and marked
+    inexact.
 
     `recorded_at` defaults to now: the manifest carries no wall-clock time, so
     the moment the job completed is the best available upper bound.
 
     The row is marked as test data. That is the policy of demo mode, the only
-    mode in which anything is indexed (ADR 0040), not a property of the audio.
+    mode in which anything is indexed (ADR 0041), not a property of the audio.
     Outside demo mode, or for a session the user deleted, nothing is written and
     nothing is raised: indexing is optional and must never fail a transcript.
     """

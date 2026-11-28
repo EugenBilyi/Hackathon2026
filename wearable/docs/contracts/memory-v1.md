@@ -1,6 +1,6 @@
 # Session memory contract, version 1
 
-Session memory stores searchable text from past recordings so the demo can answer questions about earlier conversations. It is a PostgreSQL database with pgvector, three HTTP endpoints mounted on the backend, and three command-line tools. The code lives in its own project, `wearable/memory` (package `wearable_memory`), separate from the MVP backend. Source of the decision: ADR 0040. Scope: the stage 5 demo pipeline, test recordings only.
+Session memory stores searchable text from past recordings so the demo can answer questions about earlier conversations. It is a PostgreSQL database with pgvector, three HTTP endpoints mounted on the backend, and three command-line tools. The code lives in its own project, `wearable/memory` (package `wearable_memory`), separate from the MVP backend. Source of the decision: ADR 0041. Scope: the stage 5 demo pipeline, test recordings only.
 
 Memory never holds audio. It holds session metadata, summaries, action items, tags, and transcript text split into chunks with embeddings.
 
@@ -68,14 +68,14 @@ The backend calls `wearable_memory.indexing.index_completed_session` after the j
 | `incomplete` | the manifest's flag | manifest |
 | `duration_ms` | end of the last segment | manifest |
 | `recorded_at` | the moment the job completed | server clock. The manifest carries no wall-clock time, so this is an upper bound on when the recording was made, not the recording time itself. |
-| `language` | null | STT does not report it yet (stage 5.1) |
-| `timestamps_exact` | `false` | STT returns plain text until stage 5.1, so the text is spread over the manifest's segments by duration |
+| `language` | the language the user chose on the phone (`X-Speech-Language`), else STT's detection; null when STT detected it per segment for a conversation that switches languages | STT result (ADR 0039) |
+| `timestamps_exact` | `true` | STT reports timed segments, and chunk bounds fall on them |
 | `is_test_data` | `true` | the policy of demo mode, the only mode that indexes; not a judgement about the audio |
-| chunks | the transcript, chunked and embedded | STT result |
+| chunks | STT's timed segments, chunked and embedded; gaps of an incomplete recording carry no text and are skipped | STT result |
 
 Nothing is written, and nothing fails, when the server is not in demo mode, when `WEARABLE_MEMORY_DSN` is unset or the database is down, or when the session was deleted.
 
-When stage 5.1 makes STT return timed segments, it passes a `Transcript` instead of a string: the same call then stores exact timings and the detected language, with no change on the memory side.
+`index_completed_session` also accepts a plain string, for an STT adapter that reports no timings. The text is then spread over the manifest's segments by duration and stored with `timestamps_exact: false`. The backend's current STT always reports timings.
 
 ## HTTP API
 
@@ -164,7 +164,7 @@ Called by the phone. Embeds the question, runs hybrid search, returns chunks. No
 
 Nothing found is always exactly `{"found": false, "count": 0, "hits": []}` with status `200`, including when `max_distance` removed every candidate.
 
-`timestamps_exact: false` means the times were approximated from the recording's segment boundaries. The interface may show such a time as approximate or not at all, but must not offer it as a precise jump-to point (ADR 0040).
+`timestamps_exact: false` means the times were approximated from the recording's segment boundaries. The interface may show such a time as approximate or not at all, but must not offer it as a precise jump-to point (ADR 0041).
 
 `score` is a reciprocal-rank-fusion value, useful only for ordering within one response. Do not compare scores across questions or show them as a percentage.
 
@@ -187,10 +187,10 @@ Statuses: `204`, `401`, `500`, `503`.
 
 Behaviour to know:
 
-- **Three languages, one configuration.** English, Russian and Slovak share the `multi` configuration: lowercase plus diacritic folding, no stemming. `Lubomir Skoda` finds `Ľubomír Škoda`. PostgreSQL has no Slovak stemmer or dictionary, so per-language configurations were not an option (ADR 0040).
+- **Four languages, one configuration.** English, Russian, Slovak and Ukrainian, the languages STT supports (ADR 0039), share the `multi` configuration: lowercase plus diacritic folding, no stemming. `Lubomir Skoda` finds `Ľubomír Škoda`; Ukrainian `ї`, `є`, `ґ` are kept as they are on both sides, so they match. PostgreSQL has no Slovak or Ukrainian stemmer or dictionary, so per-language configurations were not an option (ADR 0041).
 - **No stemming means inflected forms differ.** `zmluva` does not match `zmluvu` on the full-text side; the vector side has to carry it.
 - **Any matching term counts.** The question's terms are joined with OR, and chunks matching more terms rank higher. With AND, one inflected word would discard a chunk whose names matched exactly. Quoted phrases (`"standup moved"`) stay phrases.
-- **Stop words are removed from the question, not the index.** English and Russian function words (`the`, `на`, `с`) are dropped while parsing the question (`multi_query`, migration 002). Without that, they matched nearly every chunk and could push an unrelated session to the top. Slovak has no stop-word list in PostgreSQL, so Slovak function words still count.
+- **Stop words are removed from the question, not the index.** English and Russian function words (`the`, `на`, `с`) are dropped while parsing the question (`multi_query`, migration 002). Without that, they matched nearly every chunk and could push an unrelated session to the top. PostgreSQL has no Slovak or Ukrainian stop-word list: Slovak function words still count, and so do Ukrainian ones except those shared with Russian (`на`, `про`).
 - **Without `max_distance` the vector side always returns candidates**, however unrelated, so a search without a cutoff is rarely empty. Pass `max_distance` to make "nothing relevant" possible. The right value depends on the real embedding model and has not been measured yet.
 - **A full-text match outranks a vector-only match while the corpus fits the candidate window.** With at most `candidates` (50) chunks, every chunk gets a vector rank, and at the default constants any chunk matching a question word then outranks any chunk matched by vectors alone. That is why fake embeddings are harmless for the demo: every seed question finds its session first with fake vectors. In a larger corpus a text-matched chunk can fall outside the vector window, and with fake embeddings random vector noise can then outrank it.
 - **One model per corpus.** Every chunk records its embedding model. A search with a different model is refused with `500` and a re-index hint rather than answered with meaningless distances. The fake embedder's model is `fake-1024`, deliberately not a real name.
@@ -268,7 +268,7 @@ The `questions` array lists demo questions and the session each must find first.
 
 ## Privacy rules
 
-From ADR 0040; each is enforced in code or configuration, not only stated.
+From ADR 0041; each is enforced in code or configuration, not only stated.
 
 - Test recordings only. Indexing needs `MEMORY_DEMO_MODE=1`, and every row must state `is_test_data` explicitly.
 - No transcript text, chunk text, summary or question in any log. The backend logs identifiers, counts and exception class names. Unexpected database errors are logged without their message, because a PostgreSQL constraint error carries the failing row, which here is conversation text. A test drives success and refusal paths and fails on any leak.
@@ -301,18 +301,17 @@ Without `WEARABLE_MEMORY_DSN` the database tests are skipped with a pointer to `
 | Enrichment answers `404` for a real session | The session was never indexed: its job has not completed yet, or completed while the server was not in demo mode or memory was unavailable | Wait for `completed`; check `MEMORY_DEMO_MODE=1` and the backend log line `Memory indexing for job …` |
 | `/ask` answers `500` with a re-index hint | The corpus was built with another embedding model, for example seeded with `fake` and queried with `http` | `wearable-memory-seed --fresh --yes` with the model you will query with |
 | `/ask` always returns hits, even for nonsense | No `max_distance` | Pass `max_distance` |
-| `wearable-memory-migrate` says a file changed after it was applied | An applied migration's SQL was edited | Add a new migration instead. A demo database can be reset with `wearable-memory-wipe --yes` and migrated again. Databases migrated before the ADR 0038 → 0040 renumbering need this once. |
+| `wearable-memory-migrate` says a file changed after it was applied | An applied migration's SQL was edited | Add a new migration instead. A demo database can be reset with `wearable-memory-wipe --yes` and migrated again. Databases migrated before the first ADR renumbering (0038 → 0040) need this once; later renumberings only touched comments, which the check ignores. |
 | `wearable-memory-seed: command not found` | The memory package is not installed | `pip install -e .` in `wearable/memory`, or `python -m wearable_memory.seed` |
 | Seed prints `skipped: deleted earlier, not revived` | That session was deleted; its tombstone blocks it | `wearable-memory-seed --fresh --yes` |
 | Demo data vanished | The test suite ran against the demo database | Reseed |
 
 ## Open issues
 
-- **Timings and language are approximate until stage 5.1.** Completed jobs are indexed, but STT returns plain text, so `timestamps_exact` is `false` and `language` is null for every live session. Once STT returns a timed `Transcript`, both become exact with no change here.
 - **A job that completed while memory was off is never indexed later.** Indexing happens once, at completion. Re-uploading the recording indexes it.
 - **n8n has no way to get a token.** `wearable-admin issue` shows the token only as a QR code for the phone (ADR 0023), which a server-side client cannot scan. For local testing a token can be issued from Python, `TokenStore(Path("data/jobs.db")).issue()[1]`, which prints it once; this is a development workaround, not a decision. A service token for n8n needs its own decision.
 - **`max_distance` is not calibrated** for `bge-m3`; a measurement on the seed set is planned (`docs/measurements/rag.md`).
-- **Slovak function words are not filtered** from questions; PostgreSQL ships no Slovak stop-word list.
+- **Slovak and Ukrainian function words are not filtered** from questions; PostgreSQL ships no stop-word list for either.
 
 ## Versioning
 

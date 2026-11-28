@@ -1,4 +1,4 @@
-"""HTTP endpoints for session memory (ADR 0040).
+"""HTTP endpoints for session memory (ADR 0041).
 
 Logging rule: identifiers, counts, statuses and exception class names only.
 Never transcript text, chunk text, summaries or questions. This includes

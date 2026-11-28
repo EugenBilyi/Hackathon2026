@@ -69,4 +69,4 @@ For local development the server HTTPS certificate may be self-signed, but Andro
 - [0038: isolated n8n orchestration scaffold](adr/0038-n8n-orchestration-scaffold.md)
 - [0039: tracked n8n configuration and local .env](adr/0039-n8n-env-configuration.md)
 - [0040: single n8n server profile](adr/0040-single-n8n-server.md)
-- [0040: server-side session memory](adr/0040-server-side-session-memory.md)
+- [0041: server-side session memory](adr/0041-server-side-session-memory.md)

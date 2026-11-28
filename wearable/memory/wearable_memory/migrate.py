@@ -110,7 +110,7 @@ def apply(handle: Any, migrations: tuple[Migration, ...]) -> list[str]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="wearable-memory-migrate",
-        description="Apply memory database migrations (ADR 0040).",
+        description="Apply memory database migrations (ADR 0041).",
     )
     parser.add_argument("--dsn", help="Connection string; defaults to the environment.")
     parser.add_argument("--migrations", type=Path, default=DEFAULT_MIGRATIONS)

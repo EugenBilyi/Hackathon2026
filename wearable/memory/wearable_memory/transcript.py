@@ -22,7 +22,7 @@ class Transcript:
     """Recognized speech with timings.
 
     `timestamps_exact` is False when the timings were derived from the manifest
-    rather than reported by STT. ADR 0040 forbids presenting an inexact timing
+    rather than reported by STT. ADR 0041 forbids presenting an inexact timing
     as a citation point into a recording, so the flag travels with the text.
     """
 
