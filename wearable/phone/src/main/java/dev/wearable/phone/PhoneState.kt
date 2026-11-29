@@ -85,8 +85,51 @@ internal class AppSettings(context: Context) {
 
 data class ActionItem(val text: String, val owner: String?, val dueDate: String?, val startMs: Long?)
 
-/** LLM enrichment of a transcript (ADR 0038, 0044). */
-data class Summary(val summary: String, val actionItems: List<ActionItem>, val topics: List<String>) {
+/**
+ * Something the user may do with a recording in another app (ADR 0046): `calendar_event`, `todo` or
+ * `list`. Times are ISO 8601; a start without a time (or at 00:00 without an end) is an all-day event.
+ */
+data class SuggestedAction(
+    val type: String,
+    val title: String,
+    val items: List<String>,
+    val start: String?,
+    val end: String?,
+    val due: String?,
+    val rrule: String?,
+    val location: String?,
+    val reason: String,
+) {
+    companion object {
+        fun parse(json: JSONObject): SuggestedAction? = runCatching {
+            val items = json.optJSONArray("items")
+            SuggestedAction(
+                type = json.getString("type"),
+                title = json.getString("title").trim(),
+                items = (0 until (items?.length() ?: 0)).map { items!!.getString(it).trim() }.filter { it.isNotEmpty() },
+                start = json.text("start"),
+                end = json.text("end"),
+                due = json.text("due"),
+                rrule = json.text("rrule"),
+                location = json.text("location"),
+                reason = json.optString("reason").trim(),
+            ).takeIf { it.type in TYPES && it.title.isNotEmpty() }
+        }.getOrNull()
+
+        private val TYPES = setOf("calendar_event", "todo", "list")
+    }
+}
+
+/** A string field, or null when it is absent, JSON null or blank. */
+internal fun JSONObject.text(name: String): String? = if (isNull(name)) null else optString(name).trim().ifEmpty { null }
+
+/** LLM enrichment of a transcript (ADR 0038, 0044, 0046). */
+data class Summary(
+    val summary: String,
+    val actionItems: List<ActionItem>,
+    val topics: List<String>,
+    val suggestedActions: List<SuggestedAction> = emptyList(),
+) {
     companion object {
         fun parse(json: String?): Summary? = runCatching {
             val root = JSONObject(json ?: return null)
@@ -104,6 +147,9 @@ data class Summary(val summary: String, val actionItems: List<ActionItem>, val t
                     )
                 },
                 topics = (0 until (topics?.length() ?: 0)).map { topics!!.getString(it).trim() }.filter { it.isNotEmpty() },
+                suggestedActions = root.optJSONArray("suggested_actions").let { actions ->
+                    (0 until (actions?.length() ?: 0)).mapNotNull { SuggestedAction.parse(actions!!.getJSONObject(it)) }
+                },
             ).takeIf { it.summary.isNotEmpty() }
         }.getOrNull()
     }

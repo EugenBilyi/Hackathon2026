@@ -169,3 +169,26 @@ def test_fresh_refuses_when_real_data_is_present(store):
     with pytest.raises(SeedError):
         clear(store)
     assert count(store, "sessions") == 1
+
+
+def test_shift_to_this_week_keeps_weekdays_and_times():
+    from datetime import date
+
+    from wearable_memory.seed import shift_to_this_week
+
+    data = load()
+    newest = max(s.recorded_at for s in data.sessions)
+    shifted = shift_to_this_week(data, today=newest.date().replace(year=newest.year + 1))
+    moved = max(s.recorded_at for s in shifted.sessions)
+    assert 0 <= (newest.date().replace(year=newest.year + 1) - moved.date()).days < 7
+    for before, after in zip(data.sessions, shifted.sessions):
+        assert after.recorded_at.weekday() == before.recorded_at.weekday()
+        assert after.recorded_at.timetz() == before.recorded_at.timetz()
+    assert shift_to_this_week(data, today=newest.date()) is data
+    assert isinstance(date.today(), date)
+
+
+def test_the_field_technician_seed_is_valid():
+    data = load(DEFAULT_FILE.parent / "field-technician.json")
+    assert len(data.sessions) >= 30
+    assert {s.language for s in data.sessions} == {"ru", "uk", "sk", "en"}

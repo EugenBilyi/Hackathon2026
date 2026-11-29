@@ -8,6 +8,7 @@ import threading
 import time
 import uuid
 import zipfile
+from datetime import datetime
 from dataclasses import dataclass
 from io import BytesIO
 from pathlib import Path
@@ -46,6 +47,8 @@ class ValidatedSession:
     segments: tuple[Segment, ...]
     language: str | None = None
     """Spoken language chosen by the user on the phone (ISO 639-1); None means detect."""
+    recorded_at: datetime | None = None
+    """Local start of the recording with UTC offset, from the phone (X-Recorded-At); None means unknown."""
 
 
 @dataclass(frozen=True)

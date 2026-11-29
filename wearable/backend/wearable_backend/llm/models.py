@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from datetime import date, datetime
+from typing import TYPE_CHECKING, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 if TYPE_CHECKING:
     from wearable_backend.stt import Transcript
@@ -34,9 +35,12 @@ class EnrichmentRequest(BaseModel):
     language: str | None = Field(default=None, pattern=r"^[a-z]{2,3}$")
     # Session times where recording is missing (incomplete sessions), as in the STT `Transcript`.
     gaps_ms: list[int] = Field(default_factory=list, max_length=MAX_SEGMENTS)
+    # Local start of the recording with UTC offset (ISO 8601), so the model can turn "tomorrow at 10"
+    # into a calendar time for suggested actions (prompt v3). None: relative dates stay unresolved.
+    recorded_at: datetime | None = None
 
     @classmethod
-    def from_transcript(cls, transcript: Transcript) -> EnrichmentRequest:
+    def from_transcript(cls, transcript: Transcript, recorded_at: datetime | None = None) -> EnrichmentRequest:
         """Builds the request from the STT result (stage 5.1) on the same session timeline."""
         return cls(
             transcript=transcript.text,
@@ -47,6 +51,7 @@ class EnrichmentRequest(BaseModel):
             ],
             language=transcript.language,
             gaps_ms=list(transcript.gaps_ms),
+            recorded_at=recorded_at,
         )
 
 
@@ -66,9 +71,85 @@ class ActionItem(BaseModel):
         return self
 
 
+ACTION_TYPES = ("calendar_event", "todo", "list")
+
+
+def _iso_or_none(value: object, parse) -> str | None:
+    """A malformed date from the model drops the field, not the whole enrichment."""
+    if value is None or not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        return parse(value.strip()).isoformat()
+    except ValueError:
+        return None
+
+
+class SuggestedAction(BaseModel):
+    """Something the user may want to do with the recording; the phone offers it, never runs it alone.
+
+    - calendar_event: a meeting or appointment with a resolved start (and end), optionally recurring;
+    - todo: tasks to put on a to-do list, optionally with a due date;
+    - list: a shopping or parts list to share as is.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    type: Literal["calendar_event", "todo", "list"]
+    title: str = Field(min_length=1, max_length=200)
+    items: list[str] = Field(max_length=50)
+    start: str | None
+    end: str | None
+    due: str | None
+    rrule: str | None
+    location: str | None
+    reason: str = Field(max_length=300)
+
+    @field_validator("start", "end", mode="before")
+    @classmethod
+    def _datetime(cls, value: object) -> str | None:
+        return _iso_or_none(value, datetime.fromisoformat)
+
+    @field_validator("due", mode="before")
+    @classmethod
+    def _date(cls, value: object) -> str | None:
+        return _iso_or_none(value, lambda text: datetime.fromisoformat(text) if "T" in text else date.fromisoformat(text))
+
+    @field_validator("rrule", mode="before")
+    @classmethod
+    def _rrule(cls, value: object) -> str | None:
+        # Only the simple RFC 5545 rules a phone calendar accepts, e.g. FREQ=WEEKLY;BYDAY=MO.
+        if not isinstance(value, str) or not value.strip():
+            return None
+        text = value.strip().upper().removeprefix("RRULE:")
+        return text if text.startswith("FREQ=") and all(part.count("=") == 1 for part in text.split(";")) else None
+
+    @model_validator(mode="after")
+    def _usable(self) -> SuggestedAction:
+        if self.type == "calendar_event" and self.start is None:
+            raise ValueError("a calendar event needs a start time")
+        if self.type == "list" and not self.items:
+            raise ValueError("a list needs items")
+        return self
+
+
 class Enrichment(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     summary: str = Field(min_length=1)
     action_items: list[ActionItem]
     topics: list[str]
+    # Prompt v3 (ADR 0046). Older results and providers omit it; unusable entries are dropped.
+    suggested_actions: list[SuggestedAction] = Field(default_factory=list, max_length=5)
+
+    @field_validator("suggested_actions", mode="before")
+    @classmethod
+    def _drop_unusable(cls, value: object) -> object:
+        if not isinstance(value, list):
+            return value
+        kept = []
+        for item in value:
+            try:
+                kept.append(SuggestedAction.model_validate(item))
+            except ValueError:
+                continue
+        return kept[:5]

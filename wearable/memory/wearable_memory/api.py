@@ -35,6 +35,7 @@ from wearable_memory.store import (
     MemoryStore,
     MixedEmbeddingModels,
     SessionDeleted,
+    SessionDigest,
     SessionNotRegistered,
 )
 from wearable_memory.transcript import Transcript, TranscriptSegment
@@ -219,6 +220,21 @@ def memory_router(
             ],
         }
 
+    @router.get("/sessions/{session_id}", dependencies=[Depends(require_token)])
+    def get_session(session_id: str) -> dict[str, object]:
+        """Read-only view of one session, for recap sources that are not on the phone (demo data)."""
+        normalized = _session_id_or_none(session_id)
+        if normalized is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown session")
+        store = _store(provider)
+        try:
+            digest = store.get_session(normalized)
+        except Exception as error:
+            raise _translate(error, provider) from error
+        if digest is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Unknown session")
+        return session_view(digest)
+
     @router.delete(
         "/sessions/{session_id}",
         status_code=status.HTTP_204_NO_CONTENT,
@@ -241,6 +257,20 @@ def memory_router(
         return Response(status_code=status.HTTP_204_NO_CONTENT)
 
     return router
+
+
+def session_view(digest: SessionDigest) -> dict[str, object]:
+    return {
+        "session_id": digest.session_id,
+        "recorded_at": digest.recorded_at.isoformat(),
+        "duration_ms": digest.duration_ms,
+        "language": digest.language,
+        "summary": digest.summary,
+        "action_items": digest.action_items or [],
+        "tags": list(digest.tags),
+        "is_test_data": digest.is_test_data,
+        "segments": [{"start_ms": a, "end_ms": b, "text": t} for a, b, t in digest.chunks],
+    }
 
 
 def _store(provider: MemoryProvider) -> MemoryStore:

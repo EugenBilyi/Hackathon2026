@@ -207,6 +207,22 @@ internal class PhoneQueueStore(context: Context, private val maxBytes: Long = MA
 
     fun pendingSync(): List<UUID> = readySessions().filterNot { database.isAcknowledged(it) }
 
+    /**
+     * Local start of the recording as ISO 8601 with offset, for `X-Recorded-At` (ADR 0046): the
+     * manifest arrives right after the watch stops, so its time minus the audio length is the start.
+     */
+    fun recordedAt(sessionId: UUID): String? {
+        val manifest = File(root, "$sessionId/manifest.json")
+        if (!manifest.isFile) return null
+        val duration = runCatching {
+            val segments = JSONObject(manifest.readText()).getJSONArray("segments")
+            (0 until segments.length()).sumOf { segments.getJSONObject(it).optLong("duration_ms", 0L) }
+        }.getOrDefault(0L)
+        val start = java.time.Instant.ofEpochMilli(manifest.lastModified() - duration)
+        return java.time.OffsetDateTime.ofInstant(start, java.time.ZoneId.systemDefault())
+            .truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()
+    }
+
     fun readySessions(): List<UUID> = root.listFiles()?.filter { it.isDirectory && File(it, "manifest.json").isFile }
         ?.mapNotNull { runCatching { UUID.fromString(it.name) }.getOrNull() }
         ?.sortedBy { it.toString() }.orEmpty()

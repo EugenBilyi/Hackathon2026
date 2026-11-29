@@ -168,7 +168,7 @@ class PhoneQueueStoreTest {
         assertTrue(store.finish(SessionMetadata.Finished(session, false, 1)))
         val backend = object : JobsApi {
             var shouldFailAck = true
-            override fun submit(archive: ByteArray): UUID = session
+            override fun submit(archive: ByteArray, recordedAt: String?): UUID = session
             override fun result(jobId: UUID) = JobResult("completed", false, "Test transcript for 1 segment(s).")
             override fun acknowledge(jobId: UUID): Boolean {
                 if (shouldFailAck) throw IOException("Temporary network failure")
@@ -207,7 +207,7 @@ class PhoneQueueStoreTest {
         val backend = object : JobsApi {
             var known = JobResult("completed", false, "text", "pending", null)
             var acks = 0
-            override fun submit(archive: ByteArray) = session
+            override fun submit(archive: ByteArray, recordedAt: String?) = session
             override fun result(jobId: UUID) = known
             override fun acknowledge(jobId: UUID): Boolean { acks++; return true }
         }
@@ -247,7 +247,7 @@ class PhoneQueueStoreTest {
         val backend = object : JobsApi {
             var known: JobResult? = JobResult("interrupted", false, null)
             var uploads = 0
-            override fun submit(archive: ByteArray): UUID {
+            override fun submit(archive: ByteArray, recordedAt: String?): UUID {
                 uploads++
                 known = JobResult("processing", false, null)
                 return session
@@ -287,7 +287,7 @@ class PhoneQueueStoreTest {
         assertTrue(store.finish(SessionMetadata.Finished(session, false, 1)))
         val backend = object : JobsApi {
             var ackFails = true
-            override fun submit(archive: ByteArray) = session
+            override fun submit(archive: ByteArray, recordedAt: String?) = session
             override fun result(jobId: UUID) = JobResult("completed", false, "text")
             override fun acknowledge(jobId: UUID): Boolean {
                 if (ackFails) throw IOException("offline")

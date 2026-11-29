@@ -52,8 +52,14 @@ private data class SearchHit(val conversation: Conversation, val snippet: String
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun AskScreen(conversations: List<Conversation>, onOpen: (UUID) -> Unit, modifier: Modifier = Modifier) {
+internal fun AskScreen(
+    conversations: List<Conversation>,
+    onOpen: (UUID) -> Unit,
+    onOpenSession: (UUID) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var query by rememberSaveable { mutableStateOf("") }
+    var period by rememberSaveable { mutableStateOf(PERIOD_TODAY) }
     val hits = remember(query, conversations) { search(conversations, query) }
     Scaffold(
         modifier = modifier,
@@ -85,21 +91,8 @@ internal fun AskScreen(conversations: List<Conversation>, onOpen: (UUID) -> Unit
                 )
             }
             if (query.isBlank()) {
-                item {
-                    InfoCard(
-                        icon = R.drawable.ic_ask,
-                        title = stringResource(R.string.ask_intro_title),
-                        body = stringResource(R.string.ask_intro_body),
-                    )
-                }
-                item {
-                    Text(
-                        conversations.count { it.transcript != null }.let { pluralStringResource(R.plurals.ask_count, it, it) },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 4.dp),
-                    )
-                }
+                // Recap of the period from server memory, with automations (ADR 0046); search stays local.
+                item { RecapContent(period, onPeriod = { period = it }, onOpenSession = onOpenSession) }
             } else if (hits.isEmpty()) {
                 item {
                     Column(Modifier.fillMaxWidth().padding(top = 32.dp)) {

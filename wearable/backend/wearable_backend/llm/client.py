@@ -5,17 +5,17 @@ import logging
 import time
 from dataclasses import dataclass
 from importlib.resources import files
-from typing import Any, Protocol
+from typing import Any, Protocol, TypeVar
 
 from openai import OpenAI, OpenAIError
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from wearable_backend.llm.config import LlmSettings
 from wearable_backend.llm.models import Enrichment, EnrichmentRequest
 
 _LOG = logging.getLogger(__name__)
 
-PROMPT_VERSION = "enrichment.v2"
+PROMPT_VERSION = "enrichment.v3"
 
 
 class EnrichmentProvider(Protocol):
@@ -47,6 +47,8 @@ def load_prompt(version: str = PROMPT_VERSION) -> str:
 def render_transcript(request: EnrichmentRequest) -> str:
     """User message for the model. Segments carry the text once, with times the model can cite."""
     lines = []
+    if request.recorded_at is not None:
+        lines.append(f"Recorded at: {request.recorded_at.isoformat(timespec='minutes')} ({request.recorded_at:%A})")
     if request.language:
         lines.append(f"Language: {request.language}")
     if request.segments:
@@ -97,6 +99,16 @@ class LlmEnricher:
         return self.enrich_with_usage(request)[0]
 
     def enrich_with_usage(self, request: EnrichmentRequest) -> tuple[Enrichment, Usage]:
+        enrichment, usage = self.complete_json(self._prompt, render_transcript(request), Enrichment, "meeting_enrichment")
+        # Token counts and timing only: transcripts and model output never go to the log.
+        _LOG.info(
+            "Enriched transcript: model %s, %d segment(s), %s prompt + %s completion tokens, %.1f s",
+            self._model, len(request.segments), usage.prompt_tokens, usage.completion_tokens, usage.seconds,
+        )
+        return enrichment, usage
+
+    def complete_json(self, system: str, user: str, schema: type[_Model], name: str) -> tuple[_Model, Usage]:
+        """One chat call whose answer must validate against `schema` (enrichment, recap, automations)."""
         options: dict[str, Any] = {}
         if self._reasoning_effort:
             options["reasoning_effort"] = self._reasoning_effort
@@ -104,36 +116,50 @@ class LlmEnricher:
         try:
             completion = self._client.chat.completions.create(
                 model=self._model,
-                messages=[
-                    {"role": "system", "content": self._prompt},
-                    {"role": "user", "content": render_transcript(request)},
-                ],
+                messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
                 response_format={
                     "type": "json_schema",
-                    "json_schema": {
-                        "name": "meeting_enrichment",
-                        "strict": True,
-                        "schema": Enrichment.model_json_schema(),
-                    },
+                    "json_schema": {"name": name, "strict": True, "schema": strict_schema(schema)},
                 },
                 **options,
             )
         except OpenAIError as error:
             raise LlmError(f"LLM request failed: {type(error).__name__}") from error
-        seconds = time.monotonic() - started
-        usage = _usage(completion, seconds)
-        # Token counts and timing only: transcripts and model output never go to the log.
-        _LOG.info(
-            "Enriched transcript: model %s, %d segment(s), %s prompt + %s completion tokens, %.1f s",
-            self._model, len(request.segments), usage.prompt_tokens, usage.completion_tokens, seconds,
-        )
+        usage = _usage(completion, time.monotonic() - started)
         content = completion.choices[0].message.content if completion.choices else None
         if not isinstance(content, str) or not content.strip():
             raise LlmResponseError("LLM returned an empty response")
         try:
-            return Enrichment.model_validate_json(_strip_code_fence(content)), usage
+            return schema.model_validate_json(_strip_code_fence(content)), usage
         except ValidationError as error:
-            raise LlmResponseError("LLM returned invalid enrichment JSON") from error
+            raise LlmResponseError(f"LLM returned invalid {name} JSON") from error
+
+
+_Model = TypeVar("_Model", bound=BaseModel)
+
+
+def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
+    """JSON schema with every property required, as strict structured output expects.
+
+    Fields with defaults (such as `suggested_actions`, optional for older stored results)
+    are still required from the model, so it always answers them explicitly.
+    """
+    schema = model.model_json_schema()
+
+    def walk(node: Any) -> None:
+        if isinstance(node, dict):
+            if node.get("type") == "object" and "properties" in node:
+                node["required"] = list(node["properties"])
+                for value in node["properties"].values():
+                    value.pop("default", None)
+            for value in node.values():
+                walk(value)
+        elif isinstance(node, list):
+            for value in node:
+                walk(value)
+
+    walk(schema)
+    return schema
 
 
 def _usage(completion: Any, seconds: float) -> Usage:

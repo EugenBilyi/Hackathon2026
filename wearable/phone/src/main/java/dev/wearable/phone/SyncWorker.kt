@@ -18,11 +18,26 @@ internal class SyncWorker(context: Context, parameters: WorkerParameters) : Work
         val config = ServerConfigStore(applicationContext).get() ?: return Result.success()
         val store = PhoneQueueStore(applicationContext)
         try {
-            val sync = BackendSync(store, HttpsJobsApi(config.server, config.token, SpeechLanguageStore(applicationContext).get()))
+            val api = HttpsJobsApi(config.server, config.token, SpeechLanguageStore(applicationContext).get())
+            val sync = BackendSync(store, api)
             // The server answered but is still transcribing or summarizing: check back in a few seconds.
             var serverWorking = false
             var unreachable = false
             var reached = false
+            // Deletions first: a recording removed on the phone must leave server memory too (ADR 0043).
+            for (deleted in MemoryDeletes.pending(applicationContext)) {
+                if (isStopped) return Result.retry()
+                try {
+                    api.deleteFromMemory(deleted)
+                    MemoryDeletes.done(applicationContext, deleted)
+                    reached = true
+                } catch (_: UnauthorizedException) {
+                    PhoneEvents.serverResult(applicationContext, ServerHealth.Rejected)
+                    return Result.failure()
+                } catch (_: IOException) {
+                    unreachable = true
+                }
+            }
             for (sessionId in store.pendingSync()) {
                 if (isStopped) return Result.retry()
                 try {

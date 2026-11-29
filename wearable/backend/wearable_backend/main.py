@@ -4,11 +4,13 @@ import dataclasses
 import json
 import logging
 import re
+from datetime import datetime, timedelta, timezone
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from pydantic import BaseModel, Field
 
 from wearable_backend import memory_link
 from wearable_backend.enrichment import EnrichmentConfig, build_auto_enricher
@@ -21,13 +23,84 @@ from wearable_backend.jobs import (
     validate_session_archive,
 )
 from wearable_backend.llm.client import EnrichmentProvider, LlmEnricher, LlmError
-from wearable_backend.llm.config import LlmConfigurationError
+from wearable_backend.insights import Insights
+from wearable_backend.llm.config import LlmConfigurationError, LlmSettings
 from wearable_backend.llm.models import Enrichment, EnrichmentRequest
 from wearable_backend.stt import JobRunner, SpeechToText, default_stt
 from wearable_backend.tokens import TokenStore
 
 _LOG = logging.getLogger(__name__)
 _LANGUAGE = re.compile(r"[a-z]{2,3}")
+# A phone clock can drift; a recording time far outside this window is a bug, not a recording.
+_RECORDED_AT_WINDOW = timedelta(days=60)
+
+
+class InsightsIn(BaseModel):
+    period: Literal["today", "week"] = "today"
+    # IANA zone of the phone, e.g. Europe/Bratislava; periods and times are local to it.
+    timezone: str | None = Field(default=None, max_length=64)
+    # The reader's language (phone locale, ISO 639-1); recap is written in it. None: the recordings' language.
+    language: str | None = Field(default=None, pattern=r"^[a-z]{2,3}$")
+
+
+def mount_insights(app: FastAPI, require_token: Any, memory_provider: Any, llm: Any) -> None:
+    """Recap and automation suggestions over session memory (ADR 0046)."""
+    state: dict[str, Insights | None] = {}
+
+    def insights() -> Insights:
+        if "value" not in state:
+            client = llm
+            if client is _FROM_ENV:
+                try:
+                    settings = LlmSettings.from_env()
+                except LlmConfigurationError:
+                    client = None
+                else:
+                    # A week of recordings is a larger prompt than one transcript; one retry is enough.
+                    client = LlmEnricher.from_settings(
+                        dataclasses.replace(settings, timeout_seconds=min(settings.timeout_seconds, 90)), max_retries=1,
+                    )
+            state["value"] = None if client is None else Insights(lambda: memory_link.store_of(memory_provider), client)
+        value = state["value"]
+        if value is None:
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="LLM is not configured")
+        return value
+
+    def run(call: Any) -> dict[str, Any]:
+        try:
+            return call()
+        except HTTPException:
+            raise
+        except LlmError as error:
+            _LOG.warning("Insights LLM call failed: %s", type(error).__name__)
+            raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="LLM request failed") from error
+        except memory_link.Unavailable as error:
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Memory is not available",
+                headers={"Retry-After": "30"},
+            ) from error
+
+    @app.post("/recap", dependencies=[Depends(require_token)])
+    def recap(body: InsightsIn) -> dict[str, Any]:
+        return run(lambda: insights().recap(body.period, body.timezone, body.language))
+
+    @app.post("/automations", dependencies=[Depends(require_token)])
+    def automations(body: InsightsIn) -> dict[str, Any]:
+        return run(lambda: insights().automations(body.timezone, body.language))
+
+
+def _recorded_at(value: str | None) -> datetime | None:
+    """X-Recorded-At: local start of the recording, ISO 8601 with UTC offset (ADR 0046)."""
+    if value is None or not value.strip():
+        return None
+    try:
+        recorded = datetime.fromisoformat(value.strip())
+    except ValueError as error:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid X-Recorded-At") from error
+    now = datetime.now(timezone.utc)
+    if recorded.tzinfo is None or not now - _RECORDED_AT_WINDOW <= recorded <= now + timedelta(days=1):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid X-Recorded-At")
+    return recorded
 _FROM_ENV = object()
 
 
@@ -38,6 +111,7 @@ def create_app(
     enricher: EnrichmentProvider | None = None,
     memory: Any | None = None,
     auto_enricher: EnrichmentProvider | None | object = _FROM_ENV,
+    insights_llm: Any | None | object = _FROM_ENV,
 ) -> FastAPI:
     """`enricher` serves `POST /enrich`; `auto_enricher` runs after STT (from `WEARABLE_ENRICHMENT` by default)."""
     path = database_path or Path("data") / "jobs.db"
@@ -90,7 +164,9 @@ def create_app(
             session = validate_session_archive(await _read_archive(request))
         except InvalidSession as error:
             raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(error)) from error
-        session = dataclasses.replace(session, language=language)
+        session = dataclasses.replace(
+            session, language=language, recorded_at=_recorded_at(request.headers.get("x-recorded-at")),
+        )
         try:
             if store.reserve(session):
                 runner.submit(session)
@@ -140,6 +216,7 @@ def create_app(
 
     if memory_provider is not None:
         memory_link.mount(app, require_token, memory_provider)
+        mount_insights(app, require_token, memory_provider, insights_llm)
     app.state.memory = memory_provider
     return app
 

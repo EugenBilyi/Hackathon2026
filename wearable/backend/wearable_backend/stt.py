@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import io
 import logging
 import os
@@ -10,6 +11,7 @@ import wave
 from collections.abc import Callable, Iterable, Mapping
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from typing import Any, Protocol
 from urllib.parse import urlsplit
 
@@ -367,7 +369,8 @@ def default_stt() -> SpeechToText:
 
 
 # Receives the full STT result: timed segments, language, gaps.
-CompletionHook = Callable[[ValidatedSession, Transcript], None]
+# Also receives the enrichment when it completed (ADR 0046), so memory stores the summary with the text.
+CompletionHook = Callable[[ValidatedSession, Transcript, Any], None]
 
 
 class JobRunner:
@@ -409,28 +412,34 @@ class JobRunner:
             status = enrichment.PENDING
         # The transcript is published first: the phone shows it at once and waits for enrichment.
         self._store.complete(session.session_id, transcript.text, status)
-        if status == enrichment.PENDING:
-            self._enrich(session.session_id, transcript)
+        if session.recorded_at is None:
+            # Phones before ADR 0046 send no recording time; the upload moment minus the audio is close enough.
+            session = dataclasses.replace(
+                session, recorded_at=datetime.now().astimezone() - timedelta(milliseconds=transcript.audio_ms or 0),
+            )
+        result = self._enrich(session, transcript) if status == enrichment.PENDING else None
         if self._on_completed is None:
             return
         # Runs after the result is stored (and after enrichment, which the phone waits for),
         # so the phone gets its transcript whatever the hook does. A failure is logged by
         # class name only: the hook handles transcript text, and a message could carry it.
         try:
-            self._on_completed(session, transcript)
+            self._on_completed(session, transcript, result)
         except Exception as error:
             _LOG.warning("Post-completion hook failed for job %s: %s", session.session_id, type(error).__name__)
 
-    def _enrich(self, session_id: str, transcript: Transcript) -> None:
+    def _enrich(self, session: ValidatedSession, transcript: Transcript) -> Any:
+        session_id = session.session_id
         started = time.monotonic()
         try:
-            result = self._enricher.enrich(enrichment.request_for(transcript))
+            result = self._enricher.enrich(enrichment.request_for(transcript, session.recorded_at))
         except Exception as error:
             # Never log transcript content; the provider error type is enough to diagnose.
             _LOG.warning("Enrichment failed for job %s after %.1f s: %s", session_id,
                          time.monotonic() - started, type(error).__name__)
             self._store.finish_enrichment(session_id, enrichment.FAILED)
-            return
+            return None
         _LOG.info("Enriched job %s in %.1f s: %d action items, %d topics", session_id,
                   time.monotonic() - started, len(result.action_items), len(result.topics))
         self._store.finish_enrichment(session_id, enrichment.COMPLETED, result.model_dump_json())
+        return result

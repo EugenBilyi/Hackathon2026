@@ -13,10 +13,11 @@ import os
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
+from datetime import timedelta
 
 from wearable_backend.llm.client import EnrichmentProvider, LlmEnricher
 from wearable_backend.llm.config import LlmConfigurationError, LlmSettings, load_backend_dotenv
-from wearable_backend.llm.models import Enrichment, EnrichmentRequest
+from wearable_backend.llm.models import Enrichment, EnrichmentRequest, SuggestedAction
 
 _LOG = logging.getLogger(__name__)
 _LANGUAGE = re.compile(r"^[a-z]{2,3}$")
@@ -60,7 +61,16 @@ class FakeEnricher:
     def enrich(self, request: EnrichmentRequest) -> Enrichment:
         text = " ".join(request.transcript.split())
         first = re.split(r"(?<=[.!?…])\s+", text, maxsplit=1)[0][:200]
-        return Enrichment(summary=f"Test summary: {first}", action_items=[], topics=["test"])
+        actions = []
+        if request.recorded_at is not None:
+            # A fixed suggestion lets the phone's action buttons be checked without an LLM.
+            start = request.recorded_at.replace(hour=10, minute=0, second=0, microsecond=0) + timedelta(days=1)
+            actions.append(SuggestedAction(
+                type="calendar_event", title="Test event", items=[], start=start.isoformat(),
+                end=(start + timedelta(hours=1)).isoformat(), due=None, rrule=None, location=None,
+                reason="Fake enrichment always suggests an event tomorrow at 10:00.",
+            ))
+        return Enrichment(summary=f"Test summary: {first}", action_items=[], topics=["test"], suggested_actions=actions)
 
 
 def build_auto_enricher(config: EnrichmentConfig, env: Mapping[str, str] | None = None) -> EnrichmentProvider | None:
@@ -81,11 +91,11 @@ def build_auto_enricher(config: EnrichmentConfig, env: Mapping[str, str] | None 
     return LlmEnricher.from_settings(settings, max_retries=0)
 
 
-def request_for(transcript) -> EnrichmentRequest:
+def request_for(transcript, recorded_at=None) -> EnrichmentRequest:
     """Builds the LLM request; drops a language name the request schema does not accept (e.g. "slovak")."""
     if transcript.language and not _LANGUAGE.fullmatch(transcript.language):
         transcript = dataclasses.replace(transcript, language=None)
-    return EnrichmentRequest.from_transcript(transcript)
+    return EnrichmentRequest.from_transcript(transcript, recorded_at)
 
 
 def has_speech(transcript) -> bool:

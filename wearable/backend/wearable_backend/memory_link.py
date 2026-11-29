@@ -36,6 +36,18 @@ else:
     AVAILABLE = True
 
 
+class Unavailable(RuntimeError):
+    """Memory is not configured or its database is down."""
+
+
+def store_of(provider: Any) -> Any:
+    """The connected memory store; raises `Unavailable` instead of the package's own error."""
+    try:
+        return provider.get()
+    except MemoryUnavailable as error:
+        raise Unavailable("memory is not available") from error
+
+
 def default_provider() -> Any | None:
     """A lazily connecting provider, or None when the memory package is absent."""
     return MemoryProvider() if AVAILABLE else None
@@ -57,7 +69,7 @@ def completion_hook(provider: Any) -> CompletionHook:
     else the detected one; None for a conversation detected per segment.
     """
 
-    def index(session: ValidatedSession, transcript: Transcript) -> None:
+    def index(session: ValidatedSession, transcript: Transcript, enriched: Any = None) -> None:
         try:
             store = provider.get()
         except MemoryUnavailable:
@@ -71,7 +83,19 @@ def completion_hook(provider: Any) -> CompletionHook:
                 spans=[(segment.start_ms, segment.duration_ms) for segment in session.segments],
                 incomplete=session.incomplete,
                 language=transcript.language,
+                recorded_at=session.recorded_at,
             )
+            if enriched is not None and outcome.chunks:
+                # The backend enriches by itself (ADR 0044), so memory gets the summary here
+                # rather than through the n8n callback; chunks=None keeps the indexed text.
+                store.apply_enrichment(
+                    session.session_id,
+                    None,
+                    summary=enriched.summary,
+                    action_items=[item.model_dump(mode="json") for item in enriched.action_items],
+                    tags=list(enriched.topics),
+                    timestamps_exact=None,
+                )
         except Exception as error:
             if is_connection_error(error):
                 provider.reset()

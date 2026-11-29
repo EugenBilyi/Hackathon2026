@@ -22,6 +22,7 @@ ENRICHMENT = {
     "action_items": [{"text": "Отправить документ", "owner": "Иван", "due_date": "в пятницу",
                       "start_ms": 0, "end_ms": 3000}],
     "topics": ["документ"],
+    "suggested_actions": [],
 }
 
 

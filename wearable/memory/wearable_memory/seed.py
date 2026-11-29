@@ -12,7 +12,7 @@ import argparse
 import json
 import sys
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -114,6 +114,23 @@ def transcript_of(session: SeedSession) -> Transcript:
     )
 
 
+def shift_to_this_week(data: SeedFile, today: date | None = None) -> SeedFile:
+    """Moves every session by whole weeks so the newest one falls within the last 7 days.
+
+    Whole weeks keep weekdays and times, so recurring patterns (every Monday at
+    7:45) survive; recap periods such as "this week" then have data on any demo day.
+    """
+    today = today or datetime.now().astimezone().date()
+    newest = max(session.recorded_at for session in data.sessions).date()
+    weeks = (today - newest).days // 7
+    if weeks == 0:
+        return data
+    delta = timedelta(weeks=weeks)
+    return data.model_copy(update={
+        "sessions": [session.model_copy(update={"recorded_at": session.recorded_at + delta}) for session in data.sessions],
+    })
+
+
 def seed(store: MemoryStore, data: SeedFile) -> list[SeedOutcome]:
     """Registers and enriches every session; a deleted one is skipped, not revived."""
     outcomes: list[SeedOutcome] = []
@@ -176,6 +193,11 @@ def main(argv: list[str] | None = None) -> int:
         help="Empty memory first, tombstones included. Refused if any session is not test data.",
     )
     parser.add_argument("--yes", action="store_true", help="Required together with --fresh.")
+    parser.add_argument(
+        "--shift-to-this-week",
+        action="store_true",
+        help="Move all sessions by whole weeks so the newest falls within the last 7 days (weekdays kept).",
+    )
     args = parser.parse_args(argv)
 
     if args.fresh and not args.yes:
@@ -187,6 +209,8 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     try:
         data = load(args.file)
+        if args.shift_to_this_week:
+            data = shift_to_this_week(data)
         store = MemoryStore(default_embedder(), dsn=args.dsn, demo_mode=True)
     except (SeedError, MemoryNotConfigured, EmbeddingError) as error:
         print(str(error), file=sys.stderr)

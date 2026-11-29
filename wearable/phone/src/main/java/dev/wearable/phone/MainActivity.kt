@@ -215,6 +215,8 @@ class MainActivity : ComponentActivity() {
     private fun delete(sessionId: UUID) {
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
+                // Server memory keeps the text for recap (ADR 0043); it must forget it too.
+                MemoryDeletes.add(applicationContext, listOf(sessionId))
                 val store = PhoneQueueStore(applicationContext)
                 try {
                     if (store.isReleased(sessionId)) store.deleteTranscript(sessionId) else store.deleteSession(sessionId)
@@ -222,6 +224,7 @@ class MainActivity : ComponentActivity() {
                     store.close()
                 }
             }
+            SyncWorker.schedule(applicationContext)
             PhoneEvents.sessionsChanged()
         }
     }
@@ -230,8 +233,14 @@ class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             withContext(Dispatchers.IO) {
                 val store = PhoneQueueStore(applicationContext)
-                try { store.deleteAllSessions() } finally { store.close() }
+                try {
+                    MemoryDeletes.add(applicationContext, store.readySessions())
+                    store.deleteAllSessions()
+                } finally {
+                    store.close()
+                }
             }
+            SyncWorker.schedule(applicationContext)
             PhoneEvents.sessionsChanged()
         }
     }

@@ -60,7 +60,7 @@ interface PhoneActions {
 
 enum class Tab(@StringRes val label: Int, @DrawableRes val icon: Int) {
     Conversations(R.string.tab_conversations, R.drawable.ic_forum),
-    Ask(R.string.tab_ask, R.drawable.ic_search),
+    Ask(R.string.tab_ask, R.drawable.ic_ask),
     Settings(R.string.tab_settings, R.drawable.ic_settings),
 }
 
@@ -77,6 +77,8 @@ internal fun PhoneApp(
         var showOnboarding by rememberSaveable { mutableStateOf(!onboarded) }
         var tab by rememberSaveable { mutableStateOf(Tab.Conversations) }
         var openConversation by rememberSaveable { mutableStateOf<String?>(null) }
+        // A recording that exists only in server memory (demo data), opened from recap or automations.
+        var openMemorySession by rememberSaveable { mutableStateOf<String?>(null) }
         val conversations by conversationsState()
         val link by PhoneEvents.link.collectAsState()
         val server by PhoneEvents.server.collectAsState()
@@ -107,6 +109,14 @@ internal fun PhoneApp(
             )
         } else {
             val selected = openConversation?.let { id -> conversations.firstOrNull { it.id.toString() == id } }
+            // Recap cites recordings by id: open the phone's copy when there is one, else the server's.
+            val openSession: (UUID) -> Unit = { id ->
+                if (conversations.any { it.id == id }) openConversation = id.toString() else openMemorySession = id.toString()
+            }
+            openMemorySession?.let { id ->
+                MemorySessionScreen(UUID.fromString(id), onBack = { openMemorySession = null })
+                return@WearableTheme
+            }
             if (openConversation != null) BackHandler { openConversation = null }
             Scaffold(
                 snackbarHost = { SnackbarHost(snackbar) },
@@ -143,11 +153,13 @@ internal fun PhoneApp(
                         actions = actions,
                         onOpen = { openConversation = it.toString() },
                         onFixWatch = { tab = Tab.Settings },
+                        onOpenRecap = { tab = Tab.Ask },
                         modifier = modifier,
                     )
                     tab == Tab.Ask -> AskScreen(
                         conversations = conversations,
                         onOpen = { openConversation = it.toString() },
+                        onOpenSession = openSession,
                         modifier = modifier,
                     )
                     else -> SettingsScreen(

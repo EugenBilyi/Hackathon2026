@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import json
 import os
 import threading
@@ -54,6 +55,24 @@ class SessionRecord:
     summary: str | None = None
     action_items: Any | None = None
     tags: Sequence[str] | None = None
+
+
+@dataclass(frozen=True)
+class SessionDigest:
+    """A session as recap and the phone's read-only view see it: metadata, enrichment, text."""
+
+    session_id: str
+    recorded_at: datetime
+    duration_ms: int
+    language: str | None
+    summary: str | None
+    action_items: Any | None
+    tags: tuple[str, ...]
+    is_test_data: bool
+    # Transcript text in chunk order; in `sessions_between` cut to `excerpt_chars`.
+    text: str
+    # (start_ms, end_ms, text) per chunk; filled by `get_session` only.
+    chunks: tuple[tuple[int, int, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -381,6 +400,35 @@ class MemoryStore:
             self._connection.rollback()
         return found
 
+    def sessions_between(
+        self, start: datetime, end: datetime, excerpt_chars: int = 1_200, limit: int = 200,
+    ) -> tuple[SessionDigest, ...]:
+        """Sessions recorded in [start, end), oldest first, each with a text excerpt (recap, automations)."""
+        with self._lock:
+            with self._connection.cursor() as cursor:
+                cursor.execute(_SESSIONS_BETWEEN, {"start": start, "end": end, "limit": limit, "chars": excerpt_chars})
+                rows = cursor.fetchall()
+            self._connection.rollback()
+        return tuple(_digest(row) for row in rows)
+
+    def get_session(self, session_id: str) -> SessionDigest | None:
+        """One session with all its chunks, for the phone's read-only view; None when unknown."""
+        with self._lock:
+            with self._connection.cursor() as cursor:
+                cursor.execute(_SESSION_BY_ID, {"session_id": session_id, "chars": 1_000_000})
+                row = cursor.fetchone()
+                chunks: list[tuple[int, int, str]] = []
+                if row is not None:
+                    cursor.execute(
+                        "SELECT start_ms, end_ms, text FROM chunks WHERE session_id = %s ORDER BY chunk_index",
+                        (session_id,),
+                    )
+                    chunks = [(int(a), int(b), str(c)) for a, b, c in cursor.fetchall()]
+            self._connection.rollback()
+        if row is None:
+            return None
+        return dataclasses.replace(_digest(row), chunks=tuple(chunks))
+
     def indexed_model(self) -> str | None:
         """Returns the single embedding model present in the corpus, or None when empty."""
         with self._lock:
@@ -458,6 +506,44 @@ class MemoryStore:
     def close(self) -> None:
         with self._lock:
             self._connection.close()
+
+
+_DIGEST_COLUMNS = """
+    s.session_id, s.recorded_at, s.duration_ms, s.language, s.summary, s.action_items, s.tags, s.is_test_data,
+    left(coalesce((SELECT string_agg(c.text, ' ' ORDER BY c.chunk_index) FROM chunks c
+                   WHERE c.session_id = s.session_id), ''), %(chars)s)
+"""
+
+_SESSIONS_BETWEEN = f"""
+SELECT {_DIGEST_COLUMNS}
+FROM sessions s
+WHERE s.recorded_at >= %(start)s AND s.recorded_at < %(end)s
+ORDER BY s.recorded_at
+LIMIT %(limit)s
+"""
+
+_SESSION_BY_ID = f"""
+SELECT {_DIGEST_COLUMNS}
+FROM sessions s
+WHERE s.session_id = %(session_id)s
+"""
+
+
+def _digest(row: Sequence[Any]) -> SessionDigest:
+    items = row[5]
+    if isinstance(items, str):
+        items = json.loads(items)
+    return SessionDigest(
+        session_id=str(row[0]),
+        recorded_at=row[1],
+        duration_ms=int(row[2]),
+        language=None if row[3] is None else str(row[3]),
+        summary=None if row[4] is None else str(row[4]),
+        action_items=items,
+        tags=tuple(row[6] or ()),
+        is_test_data=bool(row[7]),
+        text=str(row[8] or ""),
+    )
 
 
 def _refuse_if_deleted(cursor: Any, session_id: str) -> None:

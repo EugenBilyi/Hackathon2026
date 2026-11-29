@@ -40,8 +40,12 @@ private const val SUMMARY_FAILED = "failed"
 /** Summary, action items and topics above the transcript, or the state of their preparation. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun SummarySection(conversation: Conversation) {
-    val summary = conversation.summary
+internal fun SummarySection(conversation: Conversation) = SummaryBlock(conversation.summary, conversation.enrichmentStatus)
+
+/** Summary, the actions it suggests, action items and topics; or the state of their preparation. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun SummaryBlock(summary: Summary?, enrichmentStatus: String?) {
     when {
         summary != null -> Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Card(
@@ -58,6 +62,7 @@ internal fun SummarySection(conversation: Conversation) {
                     SelectionContainer { Text(summary.summary, style = MaterialTheme.typography.bodyLarge) }
                 }
             }
+            SuggestedActionsSection(summary.suggestedActions)
             if (summary.actionItems.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionTitle(stringResource(R.string.action_items))
@@ -71,7 +76,7 @@ internal fun SummarySection(conversation: Conversation) {
             }
             SectionTitle(stringResource(R.string.transcript))
         }
-        conversation.enrichmentStatus == SUMMARY_PENDING -> Row(verticalAlignment = Alignment.CenterVertically) {
+        enrichmentStatus == SUMMARY_PENDING -> Row(verticalAlignment = Alignment.CenterVertically) {
             CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
             Spacer(Modifier.width(10.dp))
             Text(
@@ -80,7 +85,7 @@ internal fun SummarySection(conversation: Conversation) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        conversation.enrichmentStatus == SUMMARY_FAILED -> Text(
+        enrichmentStatus == SUMMARY_FAILED -> Text(
             stringResource(R.string.summary_unavailable),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,

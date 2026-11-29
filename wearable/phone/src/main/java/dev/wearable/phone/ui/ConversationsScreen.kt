@@ -80,8 +80,14 @@ internal fun ConversationsScreen(
     actions: PhoneActions,
     onOpen: (UUID) -> Unit,
     onFixWatch: () -> Unit,
+    onOpenRecap: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
+    val today = dayStart(System.currentTimeMillis())
+    // Recordings of today whose summary is settled; a new one refreshes the daily recap.
+    val settledToday = conversations.count {
+        dayStart(it.capturedAt) == today && it.transcript != null && it.enrichmentStatus != SUMMARY_PENDING
+    }
     Scaffold(
         modifier = modifier,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
@@ -98,6 +104,9 @@ internal fun ConversationsScreen(
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item { StatusRow(link, server, onFixWatch) }
+                if (server == ServerHealth.Ok || server == ServerHealth.Unknown) {
+                    item { TodayRecapCard(settledToday > 0, settledToday.toLong(), onOpenRecap) }
+                }
                 link.receivingSegments?.let { segments ->
                     item {
                         InfoCard(

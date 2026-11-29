@@ -20,7 +20,8 @@ internal data class JobResult(
 internal class UnauthorizedException : IOException("Server token rejected")
 
 internal interface JobsApi {
-    fun submit(archive: ByteArray): UUID
+    /** `recordedAt`: local start of the recording, ISO 8601 with offset (ADR 0046); null when unknown. */
+    fun submit(archive: ByteArray, recordedAt: String? = null): UUID
     /** Returns null when the server no longer knows the job. */
     fun result(jobId: UUID): JobResult?
     /** Returns false when the server has nothing left to acknowledge. */
@@ -45,9 +46,13 @@ internal class HttpsJobsApi(
         require(language == null || language.matches(Regex("[a-z]{2,3}"))) { "Invalid language" }
     }
 
-    override fun submit(archive: ByteArray): UUID {
+    override fun submit(archive: ByteArray, recordedAt: String?): UUID {
         require(archive.size in 1..(16 * 1024 * 1024))
-        val json = request("POST", "jobs", archive, 202) ?: throw IOException("Server rejected upload")
+        val headers = buildMap {
+            language?.let { put("X-Speech-Language", it) }
+            recordedAt?.let { put("X-Recorded-At", it) }
+        }
+        val json = request("POST", "jobs", archive, 202, "application/zip", headers) ?: throw IOException("Server rejected upload")
         return UUID.fromString(json.getString("job_id"))
     }
 
@@ -65,25 +70,54 @@ internal class HttpsJobsApi(
     /** Cheap reachability check for the status chip; throws IOException when the server is down. */
     fun health(): Boolean = request("GET", "health", null, 200) != null
 
-    private fun request(method: String, path: String, body: ByteArray?, expectedCode: Int): JSONObject? {
+    /** Recap of today or this week from server memory (ADR 0046); the LLM may need up to a minute. */
+    fun recap(period: String, timezone: String, language: String?): JSONObject =
+        postJson("recap", JSONObject().put("period", period).put("timezone", timezone).put("language", language ?: JSONObject.NULL))
+
+    /** Recurring patterns found in memory, each verified against recording dates. */
+    fun automations(timezone: String, language: String?): JSONObject =
+        postJson("automations", JSONObject().put("timezone", timezone).put("language", language ?: JSONObject.NULL))
+
+    /** A recording kept in server memory (demo data or another phone's); null when unknown. */
+    fun memorySession(id: UUID): JSONObject? = request("GET", "sessions/$id", null, 200)
+
+    /** Removes a deleted recording from server memory; a server without memory (404) has nothing to remove. */
+    fun deleteFromMemory(id: UUID) {
+        request("DELETE", "sessions/$id", null, 204, allowMissing = true)
+    }
+
+    private fun postJson(path: String, body: JSONObject): JSONObject =
+        request("POST", path, body.toString().toByteArray(Charsets.UTF_8), 200, "application/json", emptyMap(), readTimeoutMs = 100_000)
+            ?: throw IOException("Server has no $path")
+
+    private fun request(
+        method: String,
+        path: String,
+        body: ByteArray?,
+        expectedCode: Int,
+        contentType: String = "application/zip",
+        headers: Map<String, String> = emptyMap(),
+        readTimeoutMs: Int = 30_000,
+        allowMissing: Boolean = false,
+    ): JSONObject? {
         val url = URI("https", null, base.host, base.port, "/$path", null, null).toURL()
         val connection = url.openConnection() as HttpsURLConnection
         try {
             connection.requestMethod = method
             connection.instanceFollowRedirects = false
             connection.connectTimeout = 10_000
-            connection.readTimeout = 30_000
+            connection.readTimeout = readTimeoutMs
             connection.setRequestProperty("Authorization", "Bearer $token")
+            headers.forEach { (name, value) -> connection.setRequestProperty(name, value) }
             if (body != null) {
-                connection.setRequestProperty("Content-Type", "application/zip")
-                language?.let { connection.setRequestProperty("X-Speech-Language", it) }
+                connection.setRequestProperty("Content-Type", contentType)
                 connection.setFixedLengthStreamingMode(body.size)
                 connection.doOutput = true
                 connection.outputStream.use { it.write(body) }
             }
             val code = connection.responseCode
             if (code == 401) throw UnauthorizedException()
-            if (code == 404 && body == null) return null
+            if (code == 404 && (body == null || allowMissing)) return if (allowMissing) JSONObject() else null
             if (code != expectedCode) throw IOException("Server returned HTTP $code")
             if (expectedCode == 204) return JSONObject()
             val output = ByteArrayOutputStream()
@@ -98,7 +132,7 @@ internal class HttpsJobsApi(
             }
             return JSONObject(output.toString(Charsets.UTF_8.name()))
         } catch (e: Exception) {
-            android.util.Log.e("WearableSync", "HTTPS request failed: $method $path", e)
+            android.util.Log.w("WearableSync", "HTTPS request failed: $method ${path.substringBefore('/')}: ${e.javaClass.simpleName}")
             throw e
         } finally {
             connection.disconnect()
@@ -130,7 +164,7 @@ internal class BackendSync(private val store: PhoneQueueStore, private val jobs:
         }
         var result = jobs.result(sessionId)
         if (result == null || result.status in RESUBMIT) {
-            require(jobs.submit(store.archive(sessionId)) == sessionId) { "Backend returned a different session" }
+            require(jobs.submit(store.archive(sessionId), store.recordedAt(sessionId)) == sessionId) { "Backend returned a different session" }
             result = jobs.result(sessionId) ?: return null
         }
         if (result.status != "completed") return null

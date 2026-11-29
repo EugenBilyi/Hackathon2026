@@ -343,3 +343,32 @@ def test_a_query_matching_nothing_returns_nothing_from_the_text_side(store):
     seed(store)
     hits = store.search("zzzzzzzz")
     assert all(hit.text_rank is None for hit in hits)
+
+
+# --- recap and the phone's read-only view (ADR 0046) --------------------------------
+
+
+def test_sessions_between_returns_digests_in_time_order_with_an_excerpt(store):
+    base = datetime(2026, 11, 23, 8, 0, tzinfo=timezone.utc)
+    # Sessions 1, 2, 0 fall inside the window in that order; session 3 is after it.
+    for index, recorded in enumerate((base.replace(day=25), base, base.replace(day=24), base.replace(day=30))):
+        store.register_session(
+            record(f"00000000-0000-4000-8000-00000000000{index}", "sk", recorded_at=recorded),
+            spoken(f"Session {index} text.", repeats=3),
+        )
+    store.apply_enrichment("00000000-0000-4000-8000-000000000000", None, summary="Summary zero",
+                           action_items=[{"text": "Call", "owner": None}], tags=["a"], timestamps_exact=None)
+    digests = store.sessions_between(base, base.replace(day=30), excerpt_chars=12)
+    assert [d.session_id[-1] for d in digests] == ["1", "2", "0"]
+    zero = digests[-1]
+    assert zero.summary == "Summary zero" and zero.action_items == [{"text": "Call", "owner": None}]
+    assert zero.tags == ("a",) and len(zero.text) == 12 and zero.text.startswith("Session 0")
+
+
+def test_get_session_returns_all_chunks_and_none_for_unknown(store):
+    session_id = "00000000-0000-4000-8000-0000000000aa"
+    store.register_session(record(session_id, "ru"), spoken("Привет, это длинная фраза для нескольких фрагментов.", 40))
+    digest = store.get_session(session_id)
+    assert digest is not None and digest.language == "ru" and len(digest.chunks) >= 1
+    assert digest.chunks[0][0] == 0 and digest.chunks[-1][1] == 400_000
+    assert store.get_session("00000000-0000-4000-8000-0000000000ab") is None

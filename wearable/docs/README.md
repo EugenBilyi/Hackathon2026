@@ -76,3 +76,4 @@ For local development the server HTTPS certificate may be self-signed, but Andro
 - [0043: server-side session memory](adr/0043-server-side-session-memory.md)
 - [0044: automatic enrichment after STT, delivered with the job result](adr/0044-automatic-enrichment-after-stt.md)
 - [0045: automatic sending from the watch and reconnection on the phone](adr/0045-auto-send-and-reconnect.md)
+- [0046: recap, automation suggestions and suggested actions over session memory](adr/0046-recap-automations-and-suggested-actions.md)
