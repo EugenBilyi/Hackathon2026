@@ -193,6 +193,47 @@ class PhoneQueueStoreTest {
     }
 
     @Test
+    fun showsTranscriptAtOnceButAcknowledgesOnlyAfterEnrichmentFinished() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext.createDeviceProtectedStorageContext()
+        context.deleteDatabase("pending-audio.db")
+        context.getDatabasePath("pending-audio.db").parentFile?.mkdirs()
+        File(context.filesDir, "pending-audio").deleteRecursively()
+        val store = PhoneQueueStore(context)
+        val session = UUID.randomUUID()
+        val audio = ByteArray(128) { it.toByte() }
+        store.put(session, 0, 10_000, audio, MessageDigest.getInstance("SHA-256").digest(audio))
+        assertTrue(store.finish(SessionMetadata.Finished(session, false, 1)))
+        val summary = """{"summary":"Plan","action_items":[],"topics":["demo"]}"""
+        val backend = object : JobsApi {
+            var known = JobResult("completed", false, "text", "pending", null)
+            var acks = 0
+            override fun submit(archive: ByteArray) = session
+            override fun result(jobId: UUID) = known
+            override fun acknowledge(jobId: UUID): Boolean { acks++; return true }
+        }
+        try {
+            // First poll: transcript saved and visible, enrichment pending, no ACK, audio kept.
+            assertEquals(null, BackendSync(store, backend).sync(session))
+            assertEquals("text", store.transcript(session))
+            assertEquals("pending", store.enrichment(session)?.first)
+            assertEquals(0, backend.acks)
+            assertTrue(File(context.filesDir, "pending-audio/$session/000000.ogg").isFile)
+            // Still pending on the next poll.
+            assertEquals(null, BackendSync(store, backend).sync(session))
+            assertEquals(0, backend.acks)
+            // Enrichment done: stored, then ACK and audio release.
+            backend.known = JobResult("completed", false, "text", "completed", summary)
+            assertEquals("text", BackendSync(store, backend).sync(session))
+            assertEquals("completed" to summary, store.enrichment(session))
+            assertEquals(1, backend.acks)
+            assertTrue(store.isReleased(session))
+            assertTrue(!File(context.filesDir, "pending-audio/$session/000000.ogg").exists())
+        } finally {
+            store.close()
+        }
+    }
+
+    @Test
     fun reuploadsWhenServerLostJobAndKeepsAudioUntilResultSaved() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext.createDeviceProtectedStorageContext()
         context.deleteDatabase("pending-audio.db")

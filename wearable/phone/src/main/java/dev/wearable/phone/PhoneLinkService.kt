@@ -39,6 +39,7 @@ class PhoneLinkService : Service() {
             Log.w("PhoneLink", "Link service cannot run in foreground", exception)
             stopSelf()
         }
+        scanner(this).autoReconnect()
         return START_NOT_STICKY
     }
 

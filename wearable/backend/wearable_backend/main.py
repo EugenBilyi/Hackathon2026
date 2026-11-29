@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 import logging
 import re
 from contextlib import asynccontextmanager
@@ -10,6 +11,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 
 from wearable_backend import memory_link
+from wearable_backend.enrichment import EnrichmentConfig, build_auto_enricher
 from wearable_backend.jobs import (
     MAX_ARCHIVE_BYTES,
     RESULT_TTL_SECONDS,
@@ -26,6 +28,7 @@ from wearable_backend.tokens import TokenStore
 
 _LOG = logging.getLogger(__name__)
 _LANGUAGE = re.compile(r"[a-z]{2,3}")
+_FROM_ENV = object()
 
 
 def create_app(
@@ -34,15 +37,19 @@ def create_app(
     ttl_seconds: int = RESULT_TTL_SECONDS,
     enricher: EnrichmentProvider | None = None,
     memory: Any | None = None,
+    auto_enricher: EnrichmentProvider | None | object = _FROM_ENV,
 ) -> FastAPI:
+    """`enricher` serves `POST /enrich`; `auto_enricher` runs after STT (from `WEARABLE_ENRICHMENT` by default)."""
     path = database_path or Path("data") / "jobs.db"
     store = JobStore(path, ttl_seconds)
     tokens = TokenStore(path)
+    if auto_enricher is _FROM_ENV:
+        auto_enricher = build_auto_enricher(EnrichmentConfig.from_env())
     # Session memory is optional (ADR 0043) and connects lazily: without the
     # wearable-memory package or its database, the MVP runs exactly as before.
     memory_provider = memory if memory is not None else memory_link.default_provider()
     on_completed = memory_link.completion_hook(memory_provider) if memory_provider is not None else None
-    runner = JobRunner(store, stt or default_stt(), on_completed=on_completed)
+    runner = JobRunner(store, stt or default_stt(), auto_enricher, on_completed=on_completed)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -99,7 +106,15 @@ def create_app(
         job = store.get(job_id)
         if job is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Job not found")
-        return {"job_id": job_id, "status": job.status, "incomplete": job.incomplete, "result": job.result}
+        return {
+            "job_id": job_id,
+            "status": job.status,
+            "incomplete": job.incomplete,
+            "result": job.result,
+            # pending until the LLM finishes; completed, failed, skipped (no speech) or disabled are final.
+            "enrichment_status": job.enrichment_status,
+            "enrichment": json.loads(job.enrichment) if job.enrichment else None,
+        }
 
     @app.post("/jobs/{job_id}/ack", status_code=status.HTTP_204_NO_CONTENT, dependencies=[Depends(require_token)])
     def acknowledge(job_id: str) -> Response:

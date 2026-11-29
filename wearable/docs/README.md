@@ -10,6 +10,8 @@
 - [Phone ADB baseline snapshot](measurements/phone-baseline.md): Pixel 7 API, BLE, and storage headroom.
 - [Watch recording trials](measurements/watch-recording.md): segmentation, recovery, and battery measurement.
 - [Phone queue checks](measurements/phone-queue.md): temporary file, SHA‑256, SQLite, and segment limit.
+- [UI device checks](measurements/ui.md): what was verified on the Pixel 7 and Galaxy Watch4, and what is left.
+- [UI design](ux/ui-design.md): phone and watch screens, flows and UX principles (stage 5.5).
 - [LLM enrichment checks](measurements/llm.md): PERUN and local fallback on fixture transcripts.
 - [LLM enrichment contract v1](contracts/llm-enrichment-v1.md): `/enrich` request, response and error guide.
 - [Supercomputer (PERUN) plan](deployment/supercomputer.md): what PERUN provides (LLM, embeddings), STT options, and questions for the organizers.
@@ -72,3 +74,5 @@ For local development the server HTTPS certificate may be self-signed, but Andro
 - [0041: tracked n8n configuration and local .env](adr/0041-n8n-env-configuration.md)
 - [0042: single n8n server profile](adr/0042-single-n8n-server.md)
 - [0043: server-side session memory](adr/0043-server-side-session-memory.md)
+- [0044: automatic enrichment after STT, delivered with the job result](adr/0044-automatic-enrichment-after-stt.md)
+- [0045: automatic sending from the watch and reconnection on the phone](adr/0045-auto-send-and-reconnect.md)

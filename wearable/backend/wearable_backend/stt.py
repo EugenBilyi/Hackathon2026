@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 import numpy as np
 
+from wearable_backend import enrichment
 from wearable_backend.jobs import MAX_ACTIVE_JOBS, JobStore, ValidatedSession
 
 _LOG = logging.getLogger(__name__)
@@ -372,9 +373,11 @@ CompletionHook = Callable[[ValidatedSession, Transcript], None]
 class JobRunner:
     """Runs transcription off the request thread; session audio lives only in this process."""
 
-    def __init__(self, store: JobStore, stt: SpeechToText, on_completed: CompletionHook | None = None) -> None:
+    def __init__(self, store: JobStore, stt: SpeechToText, enricher: Any | None = None,
+                 on_completed: CompletionHook | None = None) -> None:
         self._store = store
         self._stt = stt
+        self._enricher = enricher
         self._on_completed = on_completed
         self._executor = ThreadPoolExecutor(max_workers=MAX_ACTIVE_JOBS, thread_name_prefix="stt")
         self._closed = threading.Event()
@@ -398,13 +401,36 @@ class JobRunner:
             return
         # The job store keeps plain text for the phone. The timed segments and the
         # language go to session memory through the hook (roadmap 5.4).
-        self._store.complete(session.session_id, transcript.text)
+        if self._enricher is None:
+            status = enrichment.DISABLED
+        elif not enrichment.has_speech(transcript):
+            status = enrichment.SKIPPED
+        else:
+            status = enrichment.PENDING
+        # The transcript is published first: the phone shows it at once and waits for enrichment.
+        self._store.complete(session.session_id, transcript.text, status)
+        if status == enrichment.PENDING:
+            self._enrich(session.session_id, transcript)
         if self._on_completed is None:
             return
-        # Runs after the result is stored, so the phone gets its transcript
-        # whatever the hook does. A failure is logged by class name only: the
-        # hook handles transcript text, and a message could carry it.
+        # Runs after the result is stored (and after enrichment, which the phone waits for),
+        # so the phone gets its transcript whatever the hook does. A failure is logged by
+        # class name only: the hook handles transcript text, and a message could carry it.
         try:
             self._on_completed(session, transcript)
         except Exception as error:
             _LOG.warning("Post-completion hook failed for job %s: %s", session.session_id, type(error).__name__)
+
+    def _enrich(self, session_id: str, transcript: Transcript) -> None:
+        started = time.monotonic()
+        try:
+            result = self._enricher.enrich(enrichment.request_for(transcript))
+        except Exception as error:
+            # Never log transcript content; the provider error type is enough to diagnose.
+            _LOG.warning("Enrichment failed for job %s after %.1f s: %s", session_id,
+                         time.monotonic() - started, type(error).__name__)
+            self._store.finish_enrichment(session_id, enrichment.FAILED)
+            return
+        _LOG.info("Enriched job %s in %.1f s: %d action items, %d topics", session_id,
+                  time.monotonic() - started, len(result.action_items), len(result.topics))
+        self._store.finish_enrichment(session_id, enrichment.COMPLETED, result.model_dump_json())

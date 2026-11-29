@@ -17,3 +17,4 @@ backend/n8n.env
 !.env.example
 data/
 *.egg-info/
+*.hprof

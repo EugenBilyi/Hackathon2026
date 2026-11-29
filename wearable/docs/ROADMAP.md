@@ -64,8 +64,8 @@ Update: added a local Faster-Whisper adapter (default `tiny`, CPU, `int8`), sele
 
 ## Further work plan
 
-1. Close out the remainder of stage 2: reception with the phone screen locked (manual), lack of space on the watch during transfer, BLE failure mid-segment with a subsequent retry. Automatic sending of completed recordings on connect instead of manual Send, with a setting.
-2. Phone UI for the MVP: a list of sessions with date and duration, transcript view, deletion of a single transcript and of the whole history (ADR 0025), explicit deletion of pending recordings with a warning (ADR 0005), sync status, and a clear error for a revoked token.
+1. Close out the remainder of stage 2: reception with the phone screen locked (manual), lack of space on the watch during transfer, BLE failure mid-segment with a subsequent retry. Automatic sending of completed recordings on connect, with a setting: done in 5.5 (ADR 0045).
+2. Phone UI for the MVP (done in 5.5, `ux/ui-design.md`): a list of sessions with date and duration, transcript view, deletion of a single transcript and of the whole history (ADR 0025), explicit deletion of pending recordings with a warning (ADR 0005), sync status, and a clear error for a revoked token.
 3. Server operations: persistent running (systemd or launchd), a trusted certificate for a permanent address (public CA or a CA profile with a limited lifetime), backups of tokens only, log rotation without transcript text. Keep CA private keys outside the project.
 4. Stage 4: done for normal recordings — real watch sessions in en/uk/ru/sk went through local Faster-Whisper to the phone (`measurements/stt.md`). Still to check on devices: an incomplete recording (`[gap]` marker) and audio retention on an STT failure. Separately, before connecting any external STT, decide on the provider, languages, cost, and retention policy; do not treat local Faster-Whisper as confirmation of those external conditions.
 5. MVP trials: daily watch battery drain in standby and while recording, a series of real sessions, scenarios from `requirements/MVP.md` not yet covered by tests; final measurements in `docs/measurements`.
@@ -124,6 +124,8 @@ Notes kept for later: speaker processing is feasible only on the server (one mon
 
 ### 5.2 n8n orchestration
 
+Changed by ADR 0044: summaries, action items and topics are produced by the backend job runner right after STT and delivered with the job result. n8n keeps embeddings, RAG and Ask; the "process transcript" flow below shrinks to chunking, embeddings and the RAG upsert.
+
 - Self-hosted n8n (Docker) next to the backend; it is the place where post-processing flows are built and changed without redeploying the backend.
 - Backend emits a signed webhook (`HMAC-SHA256` header, shared secret from the environment) on `completed` with `job_id`, `incomplete`, transcript text and segment timestamps. n8n never receives audio.
 - Flow "process transcript": chunk → LLM summary/action items/tags → embeddings → upsert into the RAG DB → callback `POST /jobs/{id}/enrichment` on the backend.
@@ -143,6 +145,7 @@ What runs where (PERUN API vs our own services): `deployment/supercomputer.md`.
 - [x] Fallback: `WEARABLE_LLM_BACKEND=local` switches to a local OpenAI-compatible server (Ollama/llama.cpp) with the same prompt, schema and validation.
 - [x] `wearable-llm-bench` and fixture transcripts (`docs/LLM/fixtures/`) for latency, tokens and quality checks.
 - [x] Real PERUN call verified on the second laptop (`200` with valid JSON, `503`, `502`).
+- [x] Automatic enrichment after STT (ADR 0044): transcript published first with `enrichment_status=pending`, summary stored with the job, `GET /jobs/{id}` returns it; `WEARABLE_ENRICHMENT=off|auto|fake`, 45 s without retries; tests in `tests/test_enrichment.py`.
 - [ ] Measure prompt v2 on all fixtures, a long real transcript and the local fallback; record in `measurements/llm.md`, then mark ADR 0038 accepted.
 
 Exit criterion: valid, source-consistent JSON for all fixtures in all four languages through PERUN; a 30-minute transcript fits the limits; the local fallback returns valid JSON for the same fixtures.
@@ -158,8 +161,19 @@ Status: implemented in `memory/` (ADR 0043, contract `docs/contracts/memory-v1.m
 
 ### 5.5 Phone and watch UI for the demo
 
-- Phone: summary and action items under each transcript; an "Ask" screen with answers that link to the source session and time.
-- Watch: "Summary ready" notification with the first action item.
+Design and screens: `ux/ui-design.md`. Automatic sending and reconnection: ADR 0045.
+
+- [x] Jetpack Compose UI on both devices (Material 3 on the phone, Compose for Wear OS on the watch), English, brand teal.
+- [x] Watch: one-tap record button with time arc against the 30-minute limit, link and transfer status, recordings waiting on the watch with their state, Send/Delete, Auto-send setting.
+- [x] Watch auto-send and phone auto-reconnect (ADR 0045); automatic companion provisioning after pairing.
+- [x] Phone setup wizard: permissions → find, pair and secure the watch → server by QR (Google code scanner) or manually → spoken language.
+- [x] Phone conversations list (grouped by day, state badges, pull to refresh), conversation screen (transcript, gaps, copy/share, retry, delete), settings.
+- [x] Ask screen with accent-insensitive search over transcripts on the phone; natural-language answers wait for RAG (5.4).
+- [x] First device check (`measurements/ui.md`): end-to-end record → auto-send → transcript works; seven issues found and fixed.
+- [ ] Remaining device checks listed in `measurements/ui.md` (short recording after watch reinstall, no-speech, clean-install wizard, queued auto-send, dark theme).
+- [x] Phone: summary, action items (owner, deadline, time) and topics above the transcript, from the job result (ADR 0044); "Summarizing…" while pending; summary as the conversation card text; copy/share and Ask include them.
+- [ ] Watch: "Summary ready" notification with the first action item.
+- [ ] Ask: answers from RAG with links to the source conversation and time.
 
 ### Demo checklist
 

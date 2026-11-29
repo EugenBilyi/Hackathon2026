@@ -15,9 +15,12 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.IntentFilter
 import android.os.ParcelUuid
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import dev.wearable.protocol.BleProtocol
 import dev.wearable.protocol.BleMessage
 import dev.wearable.protocol.CompanionAuth
@@ -51,8 +54,55 @@ internal class BleWatchScanner(private val context: Context, private val onStatu
     private val controlQueue = ArrayDeque<ByteArray>()
     private var inFlightControl: ByteArray? = null
     private val queuedNotices = mutableSetOf<UUID>()
+    private val handler = Handler(Looper.getMainLooper())
+    private var lastDetail = ""
+    private var receivingSegments: Int? = null
+    private val reconnect = Runnable { autoReconnect() }
+    private val keepAlive = Runnable { sendKeepAlive() }
 
     val isScanning: Boolean get() = scanning
+    val isProvisioned: Boolean get() = secretStore.get() != null
+
+    private fun status(message: String) {
+        lastDetail = message
+        onStatus(message)
+        publish()
+    }
+
+    /** Recomputes the user-facing link state from the connection fields. */
+    fun publish() {
+        val bond = device?.bondState
+        val phase = when {
+            authorized -> WatchPhase.Ready
+            gatt != null && controlCharacteristic == null -> WatchPhase.Connecting
+            gatt != null && bond == BluetoothDevice.BOND_BONDING -> WatchPhase.Pairing
+            gatt != null && bond != BluetoothDevice.BOND_BONDED -> WatchPhase.NeedsPairing
+            gatt != null && (awaitingAuthorization || pendingSecret != null) -> WatchPhase.Authorizing
+            gatt != null && isProvisioned -> WatchPhase.Authorizing
+            gatt != null -> WatchPhase.NeedsAuthorization
+            scanning -> WatchPhase.Searching
+            isProvisioned -> WatchPhase.Offline
+            else -> WatchPhase.NotSetUp
+        }
+        PhoneEvents.publishLink(WatchLinkState(phase, lastDetail, if (authorized) receivingSegments else null))
+    }
+
+    /** Looks for an already set-up watch whenever there is no connection; never scans while connected. */
+    fun autoReconnect() {
+        handler.removeCallbacks(reconnect)
+        if (gatt != null || scanning || !isProvisioned || !hasScanPermission()) {
+            publish()
+            return
+        }
+        start()
+    }
+
+    private fun hasScanPermission(): Boolean = if (Build.VERSION.SDK_INT >= 31) {
+        context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED &&
+            context.checkSelfPermission(android.Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED
+    } else {
+        context.checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
     val hasDevice: Boolean get() = device != null
     val canProvision: Boolean get() = device?.bondState == BluetoothDevice.BOND_BONDED && controlCharacteristic != null
 
@@ -80,20 +130,22 @@ internal class BleWatchScanner(private val context: Context, private val onStatu
                     inFlightControl = null
                     queuedNotices.clear()
                 }
-                onStatus("Watch disconnected")
+                receivingSegments = null
+                status("Watch disconnected")
+                handler.postDelayed(reconnect, RECONNECT_DELAY_MS)
                 return
             }
             this@BleWatchScanner.gatt = gatt
-            onStatus("Watch connected, requesting MTU")
+            status("Watch connected, requesting MTU")
             if (!gatt.requestMtu(247)) {
-                onStatus("MTU negotiation unavailable, using default")
+                status("MTU negotiation unavailable, using default")
                 gatt.discoverServices()
             }
         }
 
         override fun onMtuChanged(gatt: BluetoothGatt, mtu: Int, status: Int) {
             if (status == BluetoothGatt.GATT_SUCCESS) negotiatedMtu = mtu
-            onStatus(if (status == BluetoothGatt.GATT_SUCCESS) "MTU $mtu" else "MTU negotiation failed")
+            status(if (status == BluetoothGatt.GATT_SUCCESS) "MTU $mtu" else "MTU negotiation failed")
             gatt.discoverServices()
         }
 
@@ -114,16 +166,35 @@ internal class BleWatchScanner(private val context: Context, private val onStatu
                             gatt.writeDescriptor(descriptor)
                         }
                     }
-                    if (!accepted) onStatus("Notification subscription unavailable")
-                } ?: onStatus("Watch notification descriptor missing")
+                    if (!accepted) status("Notification subscription unavailable")
+                } ?: status("Watch notification descriptor missing")
             } else {
-                onStatus("Watch service missing")
+                status("Watch service missing")
             }
+        }
+
+        /** The watch app restarted and rebuilt its GATT service: subscribe and authorize again. */
+        override fun onServiceChanged(gatt: BluetoothGatt) {
+            if (this@BleWatchScanner.gatt !== gatt) return
+            authorized = false
+            awaitingAuthorization = false
+            controlCharacteristic = null
+            segmentAssembler = null
+            segmentMetadata = null
+            receivingSegments = null
+            metadataAssembler.reset()
+            synchronized(this@BleWatchScanner) {
+                controlQueue.clear()
+                inFlightControl = null
+                queuedNotices.clear()
+            }
+            status("Watch app restarted, reconnecting")
+            gatt.discoverServices()
         }
 
         override fun onDescriptorWrite(gatt: BluetoothGatt, descriptor: BluetoothGattDescriptor, status: Int) {
             if (descriptor.uuid == BleProtocol.CLIENT_CONFIGURATION_UUID) {
-                onStatus(if (status == BluetoothGatt.GATT_SUCCESS) "Watch service discovered" else "Notification subscription failed")
+                status(if (status == BluetoothGatt.GATT_SUCCESS) "Watch service discovered" else "Notification subscription failed")
             }
         }
 
@@ -154,16 +225,18 @@ internal class BleWatchScanner(private val context: Context, private val onStatu
                 pendingSecret = null
                 awaitingAuthorization = false
                 authorized = false
-                onStatus("Pairing control rejected")
+                status("Pairing control rejected")
             }
             if (written is PairingControl.TranscriptReady) queuedNotices.remove(written.sessionId)
+            // The watch rejects StartTransfer only when it no longer knows this phone (its app restarted).
+            if (written == PairingControl.StartTransfer && authorized) handler.post { restartLink() }
             return
         }
         when (written) {
             is PairingControl.Provision -> {
                 secretStore.put(written.secret)
                 pendingSecret = null
-                onStatus("Secret provisioned")
+                status("Secret provisioned")
                 pendingChallenge?.let { nonce ->
                     pendingChallenge = null
                     sendAuthResponse(written.secret, nonce)
@@ -173,9 +246,13 @@ internal class BleWatchScanner(private val context: Context, private val onStatu
                 awaitingAuthorization = false
                 authorized = true
                 writeControl(PairingControlCodec.startTransfer())
-                onStatus("Watch authorized")
+                status("Watch authorized")
             }
-            PairingControl.StartTransfer -> notifyTranscriptsReady()
+            PairingControl.StartTransfer -> {
+                notifyTranscriptsReady()
+                handler.removeCallbacks(keepAlive)
+                handler.postDelayed(keepAlive, KEEP_ALIVE_MS)
+            }
             is PairingControl.TranscriptReady -> {
                 queueStore.markWatchNotified(written.sessionId)
                 queuedNotices.remove(written.sessionId)
@@ -189,13 +266,13 @@ internal class BleWatchScanner(private val context: Context, private val onStatu
             if (!scanning) return
             stop()
             device = result.device
-            onStatus("Watch found")
+            status("Watch found")
             gatt = result.device.connectGatt(context, false, callback, BluetoothDevice.TRANSPORT_LE)
         }
 
         override fun onScanFailed(errorCode: Int) {
             scanning = false
-            onStatus("BLE scan failed: $errorCode")
+            status("BLE scan failed: $errorCode")
         }
     }
 
@@ -209,34 +286,83 @@ internal class BleWatchScanner(private val context: Context, private val onStatu
             } ?: return
             if (changed.address != device?.address) return
             when (intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE, BluetoothDevice.BOND_NONE)) {
-                BluetoothDevice.BOND_BONDED -> onStatus("Watch paired")
-                BluetoothDevice.BOND_NONE -> onStatus("Watch pairing rejected")
+                BluetoothDevice.BOND_BONDED -> {
+                    status("Watch paired")
+                    // First setup: go straight on to the secure companion handshake.
+                    if (!isProvisioned && canProvision) provision()
+                }
+                BluetoothDevice.BOND_BONDING -> status("Confirm pairing code on both devices")
+                BluetoothDevice.BOND_NONE -> status("Watch pairing rejected")
             }
         }
     }
 
     fun start(): Boolean {
         if (gatt != null) {
-            onStatus("Watch already connected")
+            status("Watch already connected")
             return false
         }
         val scanner = adapter?.bluetoothLeScanner ?: run {
-            onStatus("Bluetooth unavailable")
+            status("Bluetooth unavailable")
             return false
         }
         val filter = ScanFilter.Builder().setServiceUuid(ParcelUuid(BleProtocol.SERVICE_UUID)).build()
         scanner.startScan(listOf(filter), ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_POWER).build(), scanCallback)
         scanning = true
-        onStatus("Scanning for watch")
+        status("Scanning for watch")
         return true
     }
 
     fun stop() {
         if (scanning) adapter?.bluetoothLeScanner?.stopScan(scanCallback)
         scanning = false
+        publish()
+    }
+
+    /**
+     * While idle, asks the watch to send anything waiting. This also detects a watch whose app
+     * restarted without the phone noticing: the system kept the LE link, so no disconnect arrives.
+     */
+    private fun sendKeepAlive() {
+        if (!authorized || gatt == null) return
+        if (segmentMetadata != null || receivingSegments != null) {
+            handler.postDelayed(keepAlive, KEEP_ALIVE_MS)
+            return
+        }
+        if (!writeControl(PairingControlCodec.startTransfer())) handler.postDelayed(keepAlive, KEEP_ALIVE_MS)
+    }
+
+    /** Drops a link whose watch side lost its state, then reconnects from scratch. */
+    private fun restartLink() {
+        val connection = gatt ?: return
+        status("Watch app restarted, reconnecting")
+        connection.disconnect()
+        connection.close()
+        gatt = null
+        controlCharacteristic = null
+        metadataAssembler.reset()
+        segmentAssembler = null
+        segmentMetadata = null
+        authorized = false
+        highPriority = false
+        pendingSecret = null
+        pendingChallenge = null
+        awaitingAuthorization = false
+        receivingSegments = null
+        negotiatedMtu = BleProtocol.MIN_MTU
+        synchronized(this) {
+            controlQueue.clear()
+            inFlightControl = null
+            queuedNotices.clear()
+        }
+        handler.removeCallbacks(keepAlive)
+        handler.postDelayed(reconnect, RECONNECT_DELAY_MS)
+        publish()
     }
 
     fun close() {
+        handler.removeCallbacks(reconnect)
+        handler.removeCallbacks(keepAlive)
         stop()
         gatt?.close()
         gatt = null
@@ -262,11 +388,11 @@ internal class BleWatchScanner(private val context: Context, private val onStatu
 
     fun pair(): Boolean {
         val watch = device ?: run {
-            onStatus("Find watch before pairing")
+            status("Find watch before pairing")
             return false
         }
         if (watch.bondState == BluetoothDevice.BOND_BONDED) {
-            onStatus("Watch already paired")
+            status("Watch already paired")
             return true
         }
         if (!bondReceiverRegistered) {
@@ -274,13 +400,13 @@ internal class BleWatchScanner(private val context: Context, private val onStatu
             bondReceiverRegistered = true
         }
         val requested = watch.createBond()
-        onStatus(if (requested) "Confirm pairing code on both devices" else "Pairing request failed")
+        status(if (requested) "Confirm pairing code on both devices" else "Pairing request failed")
         return requested
     }
 
     fun provision(): Boolean {
         if (!canProvision) {
-            onStatus("Pair watch before provisioning")
+            status("Pair watch before provisioning")
             return false
         }
         val secret = secretStore.get() ?: ByteArray(CompanionAuth.SECRET_BYTES).also(SecureRandom()::nextBytes)
@@ -302,13 +428,14 @@ internal class BleWatchScanner(private val context: Context, private val onStatu
                     segmentAssembler = null
                     segmentMetadata = null
                     if (writeControl(BleProtocol.ack(segment.sessionId, segment.index, negotiatedMtu))) {
-                        onStatus("Segment ${segment.index} saved")
+                        receivingSegments = (receivingSegments ?: 0) + 1
+                        status("Segment ${segment.index} saved")
                     }
                 }
             }.onFailure {
                 segmentAssembler = null
                 segmentMetadata = null
-                onStatus("Segment rejected")
+                status("Segment rejected")
             }
             return
         }
@@ -316,7 +443,7 @@ internal class BleWatchScanner(private val context: Context, private val onStatu
         val complete = runCatching { metadataAssembler.accept(frame) }.getOrElse {
             segmentAssembler = null
             segmentMetadata = null
-            onStatus("Metadata rejected")
+            status("Metadata rejected")
             return
         } ?: return
         if (complete is SessionMetadata.AuthChallenge) {
@@ -326,12 +453,12 @@ internal class BleWatchScanner(private val context: Context, private val onStatu
             val provisioningSecret = pendingSecret
             if (provisioningSecret != null) {
                 pendingChallenge = complete.nonce
-                onStatus("Waiting for secret confirmation")
+                status("Waiting for secret confirmation")
                 return
             }
             val secret = secretStore.get()
             if (secret == null || !canProvision) {
-                onStatus("Challenge rejected until pairing")
+                status("Challenge rejected until pairing")
                 return
             }
             sendAuthResponse(secret, complete.nonce)
@@ -346,11 +473,13 @@ internal class BleWatchScanner(private val context: Context, private val onStatu
             highPriority = false
             val ready = queueStore.isReleased(complete.sessionId) ||
                 runCatching { queueStore.finish(complete) }.getOrDefault(false)
+            receivingSegments = null
             if (ready) {
                 writeControl(BleProtocol.ack(complete.sessionId, BleProtocol.SESSION_ACK_INDEX, negotiatedMtu))
                 SyncWorker.schedule(context)
+                PhoneEvents.sessionsChanged()
             }
-            onStatus(if (ready) "Session ready for upload" else "Session incomplete on phone")
+            status(if (ready) "Session ready for upload" else "Session incomplete on phone")
         }
     }
 
@@ -365,7 +494,7 @@ internal class BleWatchScanner(private val context: Context, private val onStatu
 
     private fun sendAuthResponse(secret: ByteArray, nonce: ByteArray) {
         awaitingAuthorization = writeControl(PairingControlCodec.authResponse(CompanionAuth.response(secret, nonce)))
-        if (awaitingAuthorization) onStatus("Auth response sent")
+        if (awaitingAuthorization) status("Auth response sent")
     }
 
     @Synchronized
@@ -395,7 +524,12 @@ internal class BleWatchScanner(private val context: Context, private val onStatu
                     connection.writeCharacteristic(characteristic)
                 }
             }
-            if (accepted) inFlightControl = value else onStatus("Watch control write failed")
+            if (accepted) inFlightControl = value else status("Watch control write failed")
         }
+    }
+
+    private companion object {
+        const val RECONNECT_DELAY_MS = 3_000L
+        const val KEEP_ALIVE_MS = 30_000L
     }
 }

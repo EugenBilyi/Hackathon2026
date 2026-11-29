@@ -10,6 +10,7 @@ import android.bluetooth.BluetoothGattServer
 import android.bluetooth.BluetoothGattServerCallback
 import android.bluetooth.BluetoothGattService
 import android.bluetooth.BluetoothManager
+import android.bluetooth.BluetoothProfile
 import android.bluetooth.BluetoothStatusCodes
 import android.bluetooth.le.AdvertiseCallback
 import android.bluetooth.le.AdvertiseData
@@ -61,8 +62,10 @@ internal class BlePeripheral(private val context: Context, private val onStatus:
     private val callback = object : BluetoothGattServerCallback() {
         override fun onServiceAdded(status: Int, service: BluetoothGattService) {
             if (status == BluetoothGatt.GATT_SUCCESS && service.uuid == BleProtocol.SERVICE_UUID) {
+                dropInheritedConnections()
                 startAdvertising()
             } else {
+                WatchState.setLink(PhoneLink.Unavailable)
                 onStatus("GATT service unavailable")
             }
         }
@@ -76,9 +79,11 @@ internal class BlePeripheral(private val context: Context, private val onStatus:
                 synchronized(this@BlePeripheral) {
                     if (recipient?.address == device.address) resetTransfer()
                 }
+                WatchState.setLink(PhoneLink.Waiting)
                 onStatus("Watch advertising")
                 return
             }
+            WatchState.setLink(PhoneLink.Connected)
             onStatus(if (device.bondState == BluetoothDevice.BOND_BONDED) "Bonded watch connected" else "Unpaired watch connected")
         }
 
@@ -166,10 +171,16 @@ internal class BlePeripheral(private val context: Context, private val onStatus:
                                 ?: throw IllegalArgumentException("No pending challenge")
                             require(CompanionAuth.verifies(secretStore.get() ?: ByteArray(0), nonce, control.response))
                             authorized += device.address
+                            WatchState.setLink(PhoneLink.Ready)
                             onStatus("Companion authorized")
                         }
                         PairingControl.StartTransfer -> {
                             require(device.address in authorized)
+                            synchronized(this@BlePeripheral) {
+                                if (journal.active == null && WatchSettings(context).autoSend) {
+                                    journal.active = Recordings.nextToSend(context)
+                                }
+                            }
                             advanceTransfer = journal.active != null
                         }
                         is PairingControl.TranscriptReady -> {
@@ -187,6 +198,7 @@ internal class BlePeripheral(private val context: Context, private val onStatus:
                                 releaseSession(ack.sessionId)
                             } else {
                                 journal.acknowledge(ack.sessionId, ack.segmentIndex)
+                                WatchState.setTransfer(progress(ack.sessionId))
                                 onStatus("Segment ${ack.segmentIndex} acknowledged")
                             }
                             timeouts.removeCallbacks(ackTimeout)
@@ -211,7 +223,10 @@ internal class BlePeripheral(private val context: Context, private val onStatus:
 
     private val advertiseCallback = object : AdvertiseCallback() {
         override fun onStartSuccess(settingsInEffect: AdvertiseSettings) = onStatus("Watch advertising")
-        override fun onStartFailure(errorCode: Int) = onStatus("Advertising unavailable: $errorCode")
+        override fun onStartFailure(errorCode: Int) {
+            WatchState.setLink(PhoneLink.Unavailable)
+            onStatus("Advertising unavailable: $errorCode")
+        }
     }
 
     fun start(): Boolean {
@@ -250,6 +265,21 @@ internal class BlePeripheral(private val context: Context, private val onStatus:
         server = gattServer
         dataCharacteristic = data
         return true
+    }
+
+    /**
+     * The system keeps the LE link when this process dies, so a restarted app can inherit a phone
+     * that subscribed to the previous GATT server and now waits forever. Dropping such links makes
+     * the phone reconnect, subscribe again and receive a fresh challenge.
+     */
+    private fun dropInheritedConnections() {
+        val gattServer = server ?: return
+        runCatching {
+            bluetoothManager.getConnectedDevices(BluetoothProfile.GATT_SERVER).forEach { device ->
+                Log.i("WatchTransfer", "Dropping link inherited from a previous app process")
+                gattServer.cancelConnection(device)
+            }
+        }.onFailure { Log.w("WatchTransfer", "Cannot list inherited connections", it) }
     }
 
     private fun startAdvertising() {
@@ -352,6 +382,7 @@ internal class BlePeripheral(private val context: Context, private val onStatus:
                 SessionMetadata.Segment(sessionId, index, bytes.size, entry.getInt("duration_ms"),
                     MessageDigest.getInstance("SHA-256").digest(bytes)) to bytes
             }.getOrNull() ?: return
+        WatchState.setTransfer(progress(sessionToSend))
         val (metadata, bytes) = next
         val mtu = negotiatedMtu[device.address] ?: BleProtocol.MIN_MTU
         val metadataStep = BleProtocol.metadataPayloadCapacity(mtu)
@@ -382,7 +413,39 @@ internal class BlePeripheral(private val context: Context, private val onStatus:
         if (!directory.deleteRecursively()) Log.w("WatchTransfer", "Sent session could not be fully deleted")
         journal.forget(sessionId)
         keepAwake(false)
+        WatchState.setTransfer(null)
+        WatchState.recordingsChanged()
         onStatus("Recording sent")
+        if (WatchSettings(context).autoSend) journal.active = Recordings.nextToSend(context, except = sessionId)
+    }
+
+    /** Sends the next waiting recording if auto-send is on and the phone is ready; safe to call any time. */
+    fun sendPending(): Boolean = synchronized(this) {
+        if (journal.active == null) {
+            if (!WatchSettings(context).autoSend) return@synchronized false
+            journal.active = Recordings.nextToSend(context) ?: return@synchronized false
+        }
+        val device = recipient ?: return@synchronized false
+        queueNextSegment(device)
+        awaitingAck != null || outgoing.isNotEmpty()
+    }
+
+    /** Drops transfer bookkeeping for a recording the user deleted, so auto-send moves on. */
+    fun forget(sessionId: UUID) = synchronized(this) {
+        if (awaitingAck?.first == sessionId) {
+            timeouts.removeCallbacks(ackTimeout)
+            outgoing.clear()
+            awaitingAck = null
+            segmentAttempts = 0
+            keepAwake(false)
+        }
+        journal.forget(sessionId)
+        if (WatchState.transfer.value?.sessionId == sessionId) WatchState.setTransfer(null)
+    }
+
+    private fun progress(sessionId: UUID): TransferProgress {
+        val total = Recordings.find(context, sessionId)?.segmentCount ?: 0
+        return TransferProgress(sessionId, journal.acknowledged(sessionId).size, total)
     }
 
     fun sendSession(sessionId: UUID): Boolean = synchronized(this) {
