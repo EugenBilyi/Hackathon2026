@@ -19,24 +19,20 @@ internal class SyncWorker(context: Context, parameters: WorkerParameters) : Work
         val store = PhoneQueueStore(applicationContext)
         try {
             val sync = BackendSync(store, HttpsJobsApi(config.server, config.token, SpeechLanguageStore(applicationContext).get()))
-            var pending = false
-            var summaryPending = false
+            // The server answered but is still transcribing or summarizing: check back in a few seconds.
+            var serverWorking = false
             var unreachable = false
             var reached = false
             for (sessionId in store.pendingSync()) {
                 if (isStopped) return Result.retry()
                 try {
-                    if (sync.sync(sessionId) == null) {
-                        // Transcript already shown; only the summary is missing: check back soon.
-                        if (store.enrichment(sessionId)?.first == BackendSync.PENDING) summaryPending = true else pending = true
-                    }
+                    if (sync.sync(sessionId) == null) serverWorking = true
                     reached = true
                 } catch (_: UnauthorizedException) {
                     PhoneEvents.serverResult(applicationContext, ServerHealth.Rejected)
                     PhoneEvents.sessionsChanged()
                     return Result.failure()
                 } catch (_: IOException) {
-                    pending = true
                     unreachable = true
                 }
             }
@@ -45,11 +41,11 @@ internal class SyncWorker(context: Context, parameters: WorkerParameters) : Work
             }
             PhoneEvents.sessionsChanged()
             PhoneLinkService.active()?.notifyTranscriptsReady()
-            if (summaryPending && !pending) {
-                schedule(applicationContext, SUMMARY_POLL_SECONDS)
-                return Result.success()
-            }
-            return if (pending || summaryPending) Result.retry() else Result.success()
+            // Network or server down: exponential backoff (30 s, 1 min, 2 min, ...).
+            if (unreachable) return Result.retry()
+            // Short recordings finish in seconds; a growing backoff would delay the text by minutes.
+            if (serverWorking) schedule(applicationContext, POLL_SECONDS)
+            return Result.success()
         } finally {
             store.close()
         }
@@ -58,7 +54,8 @@ internal class SyncWorker(context: Context, parameters: WorkerParameters) : Work
     companion object {
         private const val NAME = "backend-sync"
 
-        private const val SUMMARY_POLL_SECONDS = 8L
+        /** Poll interval while the server is transcribing or summarizing (ADR 0044). */
+        private const val POLL_SECONDS = 8L
 
         fun schedule(context: Context, delaySeconds: Long = 0) {
             val request = OneTimeWorkRequest.Builder(SyncWorker::class.java)
