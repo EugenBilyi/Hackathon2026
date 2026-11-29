@@ -40,6 +40,29 @@ def test_missing_webhook_and_secret_fail_before_network(monkeypatch):
         client.send("transcript", {})
 
 
+def test_export_flow_posts_to_its_own_webhook(monkeypatch):
+    monkeypatch.setenv("TEST_N8N_SECRET", "test-secret")
+    export = server(export_webhook_url="https://hooks.example.invalid/webhook/export")
+    request = N8nClient(export).webhook_request("export", {"event_id": "e1"})
+    assert request.full_url == "https://hooks.example.invalid/webhook/export"
+    # The export webhook URL must not leak into the other flows.
+    with pytest.raises(ValueError, match="not configured"):
+        N8nClient(server()).webhook_request("export", {})
+
+
+def test_export_webhook_url_is_validated_and_resolved(tmp_path, monkeypatch):
+    with pytest.raises(ValueError, match="HTTPS"):
+        server(export_webhook_url="http://hooks.example.invalid/webhook/export")
+    monkeypatch.delenv("TEST_N8N_EXPORT", raising=False)
+    entry = vars(server()).copy()
+    entry["export_webhook_url"] = "${TEST_N8N_EXPORT}"
+    path = tmp_path / "servers.json"
+    path.write_text(json.dumps({"servers": {"demo": entry}}), encoding="utf-8")
+    assert N8nServer.load(path, "demo").export_webhook_url == ""
+    monkeypatch.setenv("TEST_N8N_EXPORT", "https://hooks.example.invalid/webhook/export")
+    assert N8nServer.load(path, "demo").export_webhook_url.endswith("/webhook/export")
+
+
 @pytest.mark.parametrize("url", ["http://n8n.local", "https://user:secret@n8n.local", "https://n8n.local?key=secret"])
 def test_reject_unsafe_urls(url):
     with pytest.raises(ValueError):

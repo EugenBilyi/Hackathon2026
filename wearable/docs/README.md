@@ -72,3 +72,4 @@ For local development the server HTTPS certificate may be self-signed, but Andro
 - [0041: tracked n8n configuration and local .env](adr/0041-n8n-env-configuration.md)
 - [0042: single n8n server profile](adr/0042-single-n8n-server.md)
 - [0043: server-side session memory](adr/0043-server-side-session-memory.md)
+- [0045: exporting action items and meetings via n8n](adr/0045-n8n-export-to-external-services.md)

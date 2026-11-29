@@ -1,0 +1,320 @@
+{
+  "name": "Wearable - Export to external service",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "wearable-export",
+        "responseMode": "responseNode",
+        "options": {
+          "rawBody": true
+        }
+      },
+      "id": "export-webhook",
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "wearable-export"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const crypto = require('crypto');\nconst WINDOW_SECONDS = 300;\n\nconst fail = (statusCode, error) => [\n  { json: { action: 'respond', statusCode, body: { status: 'error', error } } },\n];\n\n// $vars returns undefined for unknown keys instead of throwing, so the secret\n// must be type- and length-checked explicitly.\nconst secret = $vars.WEARABLE_WEBHOOK_SECRET;\nif (typeof secret !== 'string' || secret.length < 16) {\n  return fail(500, 'secret_not_configured');\n}\n\nconst item = items[0];\nif (!item || !item.json) {\n  return fail(400, 'missing_body');\n}\n\nconst headers = item.json.headers || {};\nconst timestamp = headers['x-wearable-timestamp'];\nconst signature = headers['x-wearable-signature'];\n\nif (typeof timestamp !== 'string' || typeof signature !== 'string') {\n  return fail(401, 'signature_missing');\n}\nif (!/^[0-9]{1,12}$/.test(timestamp)) {\n  return fail(401, 'timestamp_invalid');\n}\nif (Math.abs(Math.floor(Date.now() / 1000) - Number(timestamp)) > WINDOW_SECONDS) {\n  return fail(401, 'timestamp_expired');\n}\n\nconst match = /^sha256=([0-9a-f]{64})$/.exec(signature.trim().toLowerCase());\nif (!match) {\n  return fail(401, 'signature_malformed');\n}\nif (!item.binary || !item.binary.data || typeof item.binary.data.data !== 'string') {\n  return fail(400, 'raw_body_disabled');\n}\n\n// The signature covers the raw bytes exactly as received, never the re-serialised JSON.\nconst raw = Buffer.from(item.binary.data.data, 'base64');\nconst expected = crypto\n  .createHmac('sha256', secret)\n  .update(timestamp + '.', 'utf8')\n  .update(raw)\n  .digest();\nconst provided = Buffer.from(match[1], 'hex');\nif (provided.length !== expected.length || !crypto.timingSafeEqual(provided, expected)) {\n  return fail(401, 'signature_mismatch');\n}\n\nlet payload;\ntry {\n  payload = JSON.parse(raw.toString('utf8'));\n} catch (error) {\n  return fail(400, 'json_invalid');\n}\n\nreturn [{ json: { action: 'next', payload } }];\n"
+      },
+      "id": "export-verify",
+      "name": "Verify signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const TARGETS = ['todo', 'calendar', 'slack'];\nconst KINDS = ['list', 'tasks', 'event'];\n\nconst isText = (value, max) =>\n  typeof value === 'string' && value.trim().length > 0 && value.length <= max;\nconst isOptionalText = (value, max) =>\n  value === null || value === undefined || (typeof value === 'string' && value.length <= max);\nconst isPlainObject = (value) =>\n  value !== null && typeof value === 'object' && !Array.isArray(value);\n\nconst source = items.find((item) => item.json.action === 'next');\nif (!source) {\n  return items;\n}\n\nconst invalid = (detail) => [\n  { json: { action: 'respond', statusCode: 400, body: { status: 'error', error: 'invalid_schema', detail } } },\n];\n\nconst payload = source.json.payload;\nif (!isPlainObject(payload)) return invalid('body');\nif (!isText(payload.event_id, 200)) return invalid('event_id');\nif (!isOptionalText(payload.session_id, 200)) return invalid('session_id');\nif (!TARGETS.includes(payload.target)) return invalid('target');\nif (!KINDS.includes(payload.kind)) return invalid('kind');\nif (!isOptionalText(payload.title, 300)) return invalid('title');\nif (!isOptionalText(payload.language, 20)) return invalid('language');\n\nif (payload.target === 'calendar' && payload.kind !== 'event') return invalid('kind');\nif (payload.target !== 'calendar' && payload.kind === 'event') return invalid('kind');\n\nif (payload.kind === 'event') {\n  const event = payload.event;\n  if (!isPlainObject(event)) return invalid('event');\n  if (!isText(event.title, 300)) return invalid('event.title');\n  for (const key of ['start', 'end']) {\n    if (typeof event[key] !== 'string' || Number.isNaN(Date.parse(event[key]))) {\n      return invalid('event.' + key);\n    }\n  }\n  if (Date.parse(event.end) <= Date.parse(event.start)) return invalid('event.end');\n} else {\n  if (payload.event !== null && payload.event !== undefined) return invalid('event');\n  if (!Array.isArray(payload.items) || payload.items.length === 0 || payload.items.length > 100) {\n    return invalid('items');\n  }\n  for (const [index, entry] of payload.items.entries()) {\n    const at = 'items[' + index + ']';\n    if (!isPlainObject(entry)) return invalid(at);\n    if (!isText(entry.text, 500)) return invalid(at + '.text');\n    if (!isOptionalText(entry.owner, 200)) return invalid(at + '.owner');\n    if (!isOptionalText(entry.due_text, 200)) return invalid(at + '.due_text');\n    if (!isOptionalText(entry.due_iso, 40)) return invalid(at + '.due_iso');\n    if (typeof entry.due_iso === 'string' && entry.due_iso && Number.isNaN(Date.parse(entry.due_iso))) {\n      return invalid(at + '.due_iso');\n    }\n  }\n}\n\nreturn [{ json: { action: 'next', payload } }];\n"
+      },
+      "id": "export-validate",
+      "name": "Validate schema",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const TTL_MS = 24 * 60 * 60 * 1000;\nconst STALE_MS = 2 * 60 * 1000;\n\nconst sd = $getWorkflowStaticData('global');\nconst seen = sd.seen && typeof sd.seen === 'object' ? sd.seen : {};\nconst now = Date.now();\nfor (const key of Object.keys(seen)) {\n  const entry = seen[key];\n  if (!entry || typeof entry.at !== 'number' || now - entry.at > TTL_MS) delete seen[key];\n}\nsd.seen = seen;\n\nconst source = items.find((item) => item.json.action === 'next');\nif (!source) {\n  return items;\n}\n\nconst payload = source.json.payload;\nconst key = 'e:' + payload.event_id;\nconst recorded = seen[key];\n\n// A replay returns the stored result verbatim and never calls the service again.\nif (recorded && recorded.body) {\n  return [{ json: { action: 'respond', statusCode: recorded.statusCode, body: recorded.body } }];\n}\n// A reservation taken moments ago means an identical request is still in flight.\nif (recorded && now - recorded.at <= STALE_MS) {\n  return [{ json: { action: 'respond', statusCode: 409, body: { status: 'error', error: 'in_progress' } } }];\n}\n\n// Reserve before calling out, so a concurrent replay cannot send twice.\nseen[key] = { at: now, statusCode: 0, body: null };\nsd.seen = seen;\n\nconst base = { payload, event_id: payload.event_id, target: payload.target };\n\nif (payload.target === 'todo') {\n  return payload.items.map((entry, index) => ({ json: { ...base, action: 'todo', index } }));\n}\n\nif (payload.target === 'calendar') {\n  return [{ json: { ...base, action: 'calendar' } }];\n}\n\nconst lines = [];\nconst title = typeof payload.title === 'string' ? payload.title.trim() : '';\nif (title) lines.push('*' + title + '*');\nfor (const [index, entry] of payload.items.entries()) {\n  const parts = [entry.text.trim()];\n  if (typeof entry.owner === 'string' && entry.owner.trim()) parts.push('- ' + entry.owner.trim());\n  if (typeof entry.due_text === 'string' && entry.due_text.trim()) parts.push('(' + entry.due_text.trim() + ')');\n  lines.push(index + 1 + '. ' + parts.join(' '));\n}\n\nreturn [{ json: { ...base, action: 'slack', message: lines.join('\\n') } }];\n"
+      },
+      "id": "export-dedup",
+      "name": "Deduplicate",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "expression",
+        "numberOutputs": 4,
+        "output": "={{ $json.action === 'todo' ? 1 : $json.action === 'calendar' ? 2 : $json.action === 'slack' ? 3 : 0 }}"
+      },
+      "id": "export-route",
+      "name": "Route by target",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "task",
+        "operation": "create",
+        "task": "={{ $vars.WEARABLE_GOOGLE_TASK_LIST_ID }}",
+        "title": "={{ $json.payload.items[$json.index].text }}",
+        "additionalFields": {
+          "notes": "={{ [$json.payload.items[$json.index].owner, $json.payload.items[$json.index].due_text].filter(Boolean).join(' / ') }}",
+          "dueDate": "={{ $json.payload.items[$json.index].due_iso ? new Date($json.payload.items[$json.index].due_iso).toISOString() : '' }}"
+        }
+      },
+      "id": "export-google-tasks",
+      "name": "Google Tasks - create task",
+      "type": "n8n-nodes-base.googleTasks",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        -200
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "event",
+        "operation": "create",
+        "calendar": {
+          "__rl": true,
+          "mode": "list",
+          "value": "={{ $vars.WEARABLE_GOOGLE_CALENDAR_ID }}"
+        },
+        "start": "={{ $json.payload.event.start }}",
+        "end": "={{ $json.payload.event.end }}",
+        "additionalFields": {
+          "summary": "={{ $json.payload.event.title }}"
+        }
+      },
+      "id": "export-google-calendar",
+      "name": "Google Calendar - create event",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.4,
+      "position": [
+        1100,
+        0
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "post",
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $vars.WEARABLE_SLACK_CHANNEL_ID }}"
+        },
+        "messageType": "text",
+        "text": "={{ $json.message }}",
+        "otherOptions": {
+          "includeLinkToWorkflow": false
+        }
+      },
+      "id": "export-slack",
+      "name": "Slack - post message",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        200
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "language": "javaScript",
+        "jsCode": "const sd = $getWorkflowStaticData('global');\nconst seen = sd.seen && typeof sd.seen === 'object' ? sd.seen : {};\n\n// External services replace item JSON with their own payload, so the request\n// context is read back from the routing node.\nconst context = $('Deduplicate').first().json;\nconst target = context.target;\nconst key = 'e:' + context.event_id;\n\n// Recorded before responding, so a replay returns this result instead of re-sending.\nconst settle = (statusCode, body) => {\n  seen[key] = { at: Date.now(), statusCode, body };\n  sd.seen = seen;\n  return [{ json: { statusCode, body } }];\n};\n\n// A node with onError: continueRegularOutput replaces a failed item's JSON with\n// exactly {\"error\": \"...\"}, so a single-key object identifies a failure reliably.\nconst failed = (item) =>\n  item.json && Object.keys(item.json).length === 1 && typeof item.json.error === 'string';\n\nif (items.length === 0) {\n  return settle(500, { status: 'error', error: 'upstream_no_result', target });\n}\n\n// Service error messages can echo task text, so only the error type is returned.\nif (items.some(failed)) {\n  return settle(500, { status: 'error', error: 'upstream_failed', target });\n}\n\nconst link =\n  items.map((item) => item.json.htmlLink).find((value) => typeof value === 'string' && value) || null;\n\nreturn settle(200, { status: 'sent', target, link });\n"
+      },
+      "id": "export-response",
+      "name": "Build response",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1340,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $json.body }}",
+        "options": {
+          "responseCode": "={{ $json.statusCode }}",
+          "enableStreaming": false
+        }
+      },
+      "id": "export-respond",
+      "name": "Respond",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1580,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Verify signature",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify signature": {
+      "main": [
+        [
+          {
+            "node": "Validate schema",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate schema": {
+      "main": [
+        [
+          {
+            "node": "Deduplicate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Deduplicate": {
+      "main": [
+        [
+          {
+            "node": "Route by target",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by target": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Google Tasks - create task",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Google Calendar - create event",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack - post message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Tasks - create task": {
+      "main": [
+        [
+          {
+            "node": "Build response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Calendar - create event": {
+      "main": [
+        [
+          {
+            "node": "Build response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slack - post message": {
+      "main": [
+        [
+          {
+            "node": "Build response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build response": {
+      "main": [
+        [
+          {
+            "node": "Respond",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  },
+  "pinData": {}
+}

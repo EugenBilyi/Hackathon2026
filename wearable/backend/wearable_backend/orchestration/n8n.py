@@ -50,12 +50,13 @@ class N8nServer:
     webhook_secret_env: str
     transcript_webhook_url: str = ""
     ask_webhook_url: str = ""
+    export_webhook_url: str = ""
     timeout_seconds: float = 10
     _environment: dict[str, str] | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
         _https_url(self.base_url)
-        for url in (self.transcript_webhook_url, self.ask_webhook_url):
+        for url in (self.transcript_webhook_url, self.ask_webhook_url, self.export_webhook_url):
             if url:
                 _https_url(url)
         if not math.isfinite(self.timeout_seconds) or self.timeout_seconds <= 0:
@@ -67,7 +68,8 @@ class N8nServer:
         config = json.loads(path.read_text(encoding="utf-8-sig"))
         environment = {**_read_env(path.parent / ".env"), **os.environ}
         entry = dict(config["servers"][name])
-        for key in ("base_url", "transcript_webhook_url", "ask_webhook_url"):
+        for key in ("base_url", "transcript_webhook_url", "ask_webhook_url",
+                    "export_webhook_url"):
             value = entry.get(key, "")
             match = re.fullmatch(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}", value)
             if match:
@@ -110,7 +112,8 @@ class N8nClient:
     def webhook_request(self, flow: str, payload: dict) -> Request:
         """Build without sending. Signature covers the exact UTF-8 request bytes."""
         urls = {"transcript": self.server.transcript_webhook_url,
-                "ask": self.server.ask_webhook_url}
+                "ask": self.server.ask_webhook_url,
+                "export": self.server.export_webhook_url}
         url = urls[flow]
         if not url:
             raise ValueError(f"Webhook URL is not configured for {flow}")

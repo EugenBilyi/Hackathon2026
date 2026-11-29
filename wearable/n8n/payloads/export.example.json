@@ -1,0 +1,29 @@
+{
+  "event_id": "00000000-0000-4000-8000-000000000042",
+  "session_id": "00000000-0000-4000-8000-000000000007",
+  "target": "todo",
+  "kind": "tasks",
+  "title": "Работы по автомобилю",
+  "language": "ru",
+  "items": [
+    {
+      "text": "Поменять воздушный фильтр",
+      "owner": null,
+      "due_text": "до четверга",
+      "due_iso": "2026-12-03"
+    },
+    {
+      "text": "Забрать колеса из шиномонтажа",
+      "owner": "я",
+      "due_text": null,
+      "due_iso": null
+    },
+    {
+      "text": "Помыть машину",
+      "owner": null,
+      "due_text": "в выходные",
+      "due_iso": null
+    }
+  ],
+  "event": null
+}
