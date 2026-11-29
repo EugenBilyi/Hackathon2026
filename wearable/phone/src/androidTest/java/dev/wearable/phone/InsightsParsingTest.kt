@@ -97,4 +97,30 @@ class InsightsParsingTest {
             directory.deleteRecursively()
         }
     }
+
+    @Test
+    fun ordersParseAndCartLinksFollowEdits() {
+        val summary = Summary.parse("""{"summary":"s","action_items":[],"topics":[],"orders":[
+          {"store_id":"zoologist","store_name":"Zoologist Perfumes","platform":"shopify","base_url":"https://www.zoologistperfumes.com",
+           "currency":"USD","catalog_date":"2026-11-29","intent":"order","cart_url":"x","total":81,"items":[
+            {"ref":"43871571443771","title":"Toucan Travel Spray","type":"Travel Spray","price":54,"quantity":1,"spoken":"Toucan",
+             "intent":"order","selected":true,"start_ms":14000,"alternatives":[{"ref":"43871565348923","title":"Toucan Sample","price":9}]},
+            {"ref":"43201802698811","title":"Elephant Sanctuary Edition Sample","type":"Sample","price":9,"quantity":1,"spoken":"Elephant",
+             "intent":"interest","selected":false,"start_ms":null,"alternatives":[]}]},
+          {"store_id":"evil","store_name":"Evil","platform":"shopify","base_url":"http://evil.example","items":[{"ref":"1234567","title":"x","quantity":1}]},
+          {"store_id":null,"unmatched":["Grundfos pump","H4 bulbs"],"search":[{"name":"Grundfos pump","store_name":"Amazon.de",
+           "url":"https://www.amazon.de/s?k=Grundfos+pump"},{"name":"H4 bulbs","store_name":"Evil","url":"http://evil.example"}]}]}""")!!
+        val order = summary.orders.single()
+        assertEquals(listOf(true, false), order.items.map { it.selected })
+        assertEquals(listOf("Grundfos pump", "H4 bulbs"), summary.unmatchedProducts.map { it.name })
+        assertEquals("https://www.amazon.de/s?k=Grundfos+pump", summary.unmatchedProducts[0].url)
+        assertNull(summary.unmatchedProducts[1].url)
+        assertEquals("https://www.zoologistperfumes.com/cart/43871565348923:3",
+            CartLinks.build(order, listOf("43871565348923" to 3)))
+        val amazon = order.copy(platform = "amazon", baseUrl = "https://www.amazon.de")
+        assertEquals("https://www.amazon.de/gp/aws/cart/add.html?ASIN.1=B071X6PC89&Quantity.1=2&ASIN.2=B07Y21GMKQ&Quantity.2=20",
+            CartLinks.build(amazon, listOf("B071X6PC89" to 2, "B07Y21GMKQ" to 50)))
+        assertNull(CartLinks.build(amazon, listOf("43871565348923" to 1)))
+        assertNull(CartLinks.build(order, emptyList()))
+    }
 }

@@ -1,0 +1,707 @@
+{
+ "store": "zoologist",
+ "fetched_at": "2026-11-29",
+ "source": "https://www.zoologistperfumes.com/products.json (snapshot by the team, 100 in-stock variants)",
+ "products": [
+  {
+   "ref": "44648177336379",
+   "title": "Raccoon Urban Edition Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-raccoon-urban-edition-travel-spray"
+  },
+  {
+   "ref": "44648146108475",
+   "title": "Raccoon Urban Edition Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-raccoon-urban-edition-sample"
+  },
+  {
+   "ref": "43885978058811",
+   "title": "\"Greatest Hits\" Sample Set",
+   "type": "Sample Set",
+   "price": 144.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-perfumes-greatest-hits-sample-set-2026-q2"
+  },
+  {
+   "ref": "43871578751035",
+   "title": "Toucan Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-toucan-deluxe-bottle"
+  },
+  {
+   "ref": "43871571443771",
+   "title": "Toucan Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-toucan-travel-spray"
+  },
+  {
+   "ref": "43871565348923",
+   "title": "Toucan Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-toucan-sample"
+  },
+  {
+   "ref": "43201786511419",
+   "title": "Elephant Sanctuary Edition Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-elephant-sanctuary-edition"
+  },
+  {
+   "ref": "43201785692219",
+   "title": "Chameleon Tropical Blooms Edition Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-chameleon-tropical-blooms-edition"
+  },
+  {
+   "ref": "43201797357627",
+   "title": "Lovebird Deluxe Bottle, Special Edition (Random Label Design)",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-lovebird-deluxe-bottle"
+  },
+  {
+   "ref": "43201797390395",
+   "title": "Lovebird Deluxe Bottle, Regular Edition",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-lovebird-deluxe-bottle"
+  },
+  {
+   "ref": "43201788969019",
+   "title": "Koala Joey Edition Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-joey-edition"
+  },
+  {
+   "ref": "43099958870075",
+   "title": "Lovebird Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-lovebird-sample"
+  },
+  {
+   "ref": "43201803386939",
+   "title": "Koala Joey Edition Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-koala-joey-edition-sample"
+  },
+  {
+   "ref": "43201802698811",
+   "title": "Elephant Sanctuary Edition Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-elephant-sanctuary-edition-sample"
+  },
+  {
+   "ref": "43201802469435",
+   "title": "Chameleon Tropical Blooms Edition Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-chameleon-tropical-blooms-sample"
+  },
+  {
+   "ref": "43099958837307",
+   "title": "Lovebird Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-lovebird-travel-spray"
+  },
+  {
+   "ref": "43201796898875",
+   "title": "Koala Joey Edition Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-koala-joey-travel-spray"
+  },
+  {
+   "ref": "43201796767803",
+   "title": "Elephant Sanctuary Edition Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-elephant-sanctuary-travel-spray"
+  },
+  {
+   "ref": "43201796472891",
+   "title": "Chameleon Tropical Blooms Edition Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-chameleon-tropical-blooms-travel-spray"
+  },
+  {
+   "ref": "42584332238907",
+   "title": "Portuguese Man O' War Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-portuguese-man-o-war-travel-spray"
+  },
+  {
+   "ref": "42584315068475",
+   "title": "Portuguese Man O' War Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-portuguese-man-o-war-deluxe-bottle"
+  },
+  {
+   "ref": "42237195124795",
+   "title": "Portuguese Man O' War Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-portuguese-man-o-war-sample"
+  },
+  {
+   "ref": "42222816952379",
+   "title": "Orchid Mantis Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-orchid-mantis-deluxe-bottle"
+  },
+  {
+   "ref": "42222814822459",
+   "title": "Orchid Mantis Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-orchid-mantis-travel-spray"
+  },
+  {
+   "ref": "42153019277371",
+   "title": "Orchid Mantis Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-orchid-sample"
+  },
+  {
+   "ref": "42103332405307",
+   "title": "Olm Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-olm-sample"
+  },
+  {
+   "ref": "42103325720635",
+   "title": "Olm Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-olm-travel-spray"
+  },
+  {
+   "ref": "42103267852347",
+   "title": "Olm Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-olm-deluxe-bottle"
+  },
+  {
+   "ref": "20881739844",
+   "title": "Natural Selection Set",
+   "type": "Travel Spray",
+   "price": 240.0,
+   "url": "https://www.zoologistperfumes.com/products/natural-selection-set-pick-any-5-scents"
+  },
+  {
+   "ref": "41971492257851",
+   "title": "Beaver Maple Edition Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-beaver-maple-edition-travel-spray"
+  },
+  {
+   "ref": "41969110319163",
+   "title": "Beaver Maple Edition Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-beaver-maple-edition-deluxe-bottle"
+  },
+  {
+   "ref": "41923905028155",
+   "title": "Beaver Maple Edition Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-beaver-maple-edition-sample"
+  },
+  {
+   "ref": "41880242389051",
+   "title": "King Cobra Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-king-cobra-travel-spray"
+  },
+  {
+   "ref": "41880195956795",
+   "title": "King Cobra Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-king-cobra-deluxe-bottle"
+  },
+  {
+   "ref": "41746548981819",
+   "title": "King Cobra Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-king-cobra-sample"
+  },
+  {
+   "ref": "41725966811195",
+   "title": "Rabbit Travel Spray",
+   "type": "Travel Spray",
+   "price": 66.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-rabbit-travel-spray"
+  },
+  {
+   "ref": "41725974151227",
+   "title": "Rabbit Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 240.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-rabbit-deluxe-bottle"
+  },
+  {
+   "ref": "41710253965371",
+   "title": "Harvest Mouse Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-harvest-mouse-deluxe-bottle"
+  },
+  {
+   "ref": "41689923715131",
+   "title": "Rabbit Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-rabbit-sample"
+  },
+  {
+   "ref": "41594080788539",
+   "title": "Penguin Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-penguin-deluxe-bottle"
+  },
+  {
+   "ref": "41553604673595",
+   "title": "Penguin Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-penguin-travel-spray"
+  },
+  {
+   "ref": "41553593925691",
+   "title": "Penguin Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-penguin-sample"
+  },
+  {
+   "ref": "41435799027771",
+   "title": "Dodo Jackfruit Edition Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-dodo-jackfruit-edition-deluxe-bottle"
+  },
+  {
+   "ref": "41435771535419",
+   "title": "Dodo Jackfruit Edition Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-dodo-jackfruit-edition-travel-spray"
+  },
+  {
+   "ref": "41290925211707",
+   "title": "Dodo Jackfruit Edition Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-dodo-jackfruit-edition-sample"
+  },
+  {
+   "ref": "41283982327867",
+   "title": "Sacred Scarab Attar",
+   "type": "Attar",
+   "price": 295.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-sacred-scarab-attar"
+  },
+  {
+   "ref": "41209885622331",
+   "title": "Tiger Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-tiger-deluxe-bottle"
+  },
+  {
+   "ref": "41222245351483",
+   "title": "Northern Cardinal Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-northern-cardinal-sample"
+  },
+  {
+   "ref": "41209889751099",
+   "title": "Tiger Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-tiger-travel-spray"
+  },
+  {
+   "ref": "41209889161275",
+   "title": "Tiger Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-tiger-sample"
+  },
+  {
+   "ref": "41219090350139",
+   "title": "Northern Cardinal Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-northern-cardinal-travel-spray"
+  },
+  {
+   "ref": "41219082846267",
+   "title": "Northern Cardinal Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-northern-cardinal-deluxe-bottle"
+  },
+  {
+   "ref": "41040164126779",
+   "title": "Harvest Mouse Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-harvest-mouse-travel-spray"
+  },
+  {
+   "ref": "41040153903163",
+   "title": "Harvest Mouse Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-harvest-mouse-sample"
+  },
+  {
+   "ref": "39453635051579",
+   "title": "Macaque Fuji Apple Edition Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-macaque-fuji-apple-edition-sample"
+  },
+  {
+   "ref": "39453639311419",
+   "title": "Macaque Fuji Apple Edition Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-macaque-fuji-apple-edition-travel-spray"
+  },
+  {
+   "ref": "39453625253947",
+   "title": "Macaque Fuji Apple Edition Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-macaque-fuji-apple-edition-deluxe-bottle"
+  },
+  {
+   "ref": "40614282985531",
+   "title": "Cockatiel Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-cocktatiel-travel-spray"
+  },
+  {
+   "ref": "40614280626235",
+   "title": "Cockatiel Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-cockatiel-deluxe-bottle"
+  },
+  {
+   "ref": "40598301474875",
+   "title": "Cockatiel Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-cockatiel-sample"
+  },
+  {
+   "ref": "40458195796027",
+   "title": "Sacred Scarab Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 240.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-sacred-scarab-deluxe-bottle"
+  },
+  {
+   "ref": "40458188095547",
+   "title": "Sacred Scarab Travel Spray",
+   "type": "Travel Spray",
+   "price": 66.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-sacred-scarab-travel-spray"
+  },
+  {
+   "ref": "40411772878907",
+   "title": "Sacred Scarab Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-sacred-scarab-sample"
+  },
+  {
+   "ref": "40037042126907",
+   "title": "Cow Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-cow-travel-spray"
+  },
+  {
+   "ref": "40037035409467",
+   "title": "Cow Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-cow-sample"
+  },
+  {
+   "ref": "41011703152699",
+   "title": "Seahorse Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-seahorse-deluxe-bottle"
+  },
+  {
+   "ref": "39728116826171",
+   "title": "Seahorse Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-seahorse-travel-spray"
+  },
+  {
+   "ref": "39728093200443",
+   "title": "Seahorse Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-seahorse-sample"
+  },
+  {
+   "ref": "39453611622459",
+   "title": "Chipmunk Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-chipmunk-travel-spray"
+  },
+  {
+   "ref": "39453605691451",
+   "title": "Chipmunk Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-chipmunk-deluxe-bottle"
+  },
+  {
+   "ref": "39453604216891",
+   "title": "Macaque Yuzu Edition Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-macaque-yuzu-edition-travel-spray"
+  },
+  {
+   "ref": "39453600481339",
+   "title": "Macaque Yuzu Edition Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-macaque-yuzu-edition-deluxe-bottle"
+  },
+  {
+   "ref": "39453600022587",
+   "title": "Dragonfly (2021) Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-dragonfly-2021-travel-spray"
+  },
+  {
+   "ref": "39453554835515",
+   "title": "Dragonfly (2021) Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-dragonfly-2021-deluxe-bottle"
+  },
+  {
+   "ref": "39563794219067",
+   "title": "Snowy Owl Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-snowy-owl-deluxe-bottle"
+  },
+  {
+   "ref": "39453603856443",
+   "title": "Macaque Yuzu Edition Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-macaque-yuzu-edition-sample"
+  },
+  {
+   "ref": "39453599662139",
+   "title": "Dragonfly (2021) Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-dragonfly-2021-sample"
+  },
+  {
+   "ref": "39453611327547",
+   "title": "Chipmunk Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-chipmunk-sample"
+  },
+  {
+   "ref": "34373916753979",
+   "title": "Snowy Owl Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-snowy-owl-travel-spray"
+  },
+  {
+   "ref": "34373920391227",
+   "title": "Snowy Owl Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-snowy-owl-sample"
+  },
+  {
+   "ref": "39335105626171",
+   "title": "Musk Deer Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 240.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-musk-deer-deluxe-bottle"
+  },
+  {
+   "ref": "34289861165115",
+   "title": "Rhinoceros (2020) Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 240.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-rhinoceros-deluxe-bottle-2020"
+  },
+  {
+   "ref": "34289874960443",
+   "title": "Musk Deer Travel Spray",
+   "type": "Travel Spray",
+   "price": 66.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-musk-deer-travel-spray"
+  },
+  {
+   "ref": "34289869258811",
+   "title": "Rhinoceros (2020) Travel Spray",
+   "type": "Travel Spray",
+   "price": 66.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-rhinoceros-2020-travel-spray"
+  },
+  {
+   "ref": "34289881088059",
+   "title": "Musk Deer Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-musk-deer-sample"
+  },
+  {
+   "ref": "34289872437307",
+   "title": "Rhinoceros (2020) Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-rhinoceros-2020-sample"
+  },
+  {
+   "ref": "33913629835323",
+   "title": "Koala Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-koala-deluxe-bottle"
+  },
+  {
+   "ref": "33913486114875",
+   "title": "Koala Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-koala-travel-spray"
+  },
+  {
+   "ref": "33913479200827",
+   "title": "Koala Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-koala-sample"
+  },
+  {
+   "ref": "32853430534203",
+   "title": "Sloth Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-sloth-deluxe-bottle"
+  },
+  {
+   "ref": "32853126479931",
+   "title": "Bat (2020) Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-bat-deluxe-bottle"
+  },
+  {
+   "ref": "32853199093819",
+   "title": "Sloth Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-sloth-travel-spray"
+  },
+  {
+   "ref": "20882209668",
+   "title": "Bat (2020) Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/bat-travel-spray"
+  },
+  {
+   "ref": "32852593541179",
+   "title": "Bat (2020) Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-bat-sample"
+  },
+  {
+   "ref": "32852518567995",
+   "title": "Sloth Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-sloth-sample"
+  },
+  {
+   "ref": "31109949915195",
+   "title": "Bee Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-bee-sample"
+  },
+  {
+   "ref": "31110017122363",
+   "title": "Bee Travel Spray",
+   "type": "Travel Spray",
+   "price": 66.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-bee-travel-spray"
+  },
+  {
+   "ref": "21359451701307",
+   "title": "Squid Sample",
+   "type": "Sample",
+   "price": 9.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-squid-sample"
+  },
+  {
+   "ref": "21359432761403",
+   "title": "Squid Travel Spray",
+   "type": "Travel Spray",
+   "price": 54.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-squid-travel-spray"
+  },
+  {
+   "ref": "30273475477563",
+   "title": "Squid Deluxe Bottle",
+   "type": "Deluxe Bottle",
+   "price": 200.0,
+   "url": "https://www.zoologistperfumes.com/products/zoologist-squid-deluxe-bottle"
+  }
+ ]
+}

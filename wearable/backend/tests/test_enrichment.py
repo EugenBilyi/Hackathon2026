@@ -23,6 +23,8 @@ ENRICHMENT = {
                       "start_ms": 0, "end_ms": 3000}],
     "topics": ["документ"],
     "suggested_actions": [],
+    "products": [],
+    "orders": [],
 }
 
 
@@ -52,7 +54,7 @@ class GatedEnricher:
         assert self.release.wait(5)
         if isinstance(self.outcome, Exception):
             raise self.outcome
-        return Enrichment.model_validate(ENRICHMENT)
+        return Enrichment.model_validate({k: v for k, v in ENRICHMENT.items() if k != "orders"})
 
 
 def wait_for(client: TestClient, headers: dict[str, str], predicate) -> dict:

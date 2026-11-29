@@ -382,6 +382,7 @@ class JobRunner:
         self._stt = stt
         self._enricher = enricher
         self._on_completed = on_completed
+        self._stores = enrichment.shop_stores() if enricher is not None else ()
         self._executor = ThreadPoolExecutor(max_workers=MAX_ACTIVE_JOBS, thread_name_prefix="stt")
         self._closed = threading.Event()
 
@@ -432,7 +433,7 @@ class JobRunner:
         session_id = session.session_id
         started = time.monotonic()
         try:
-            result = self._enricher.enrich(enrichment.request_for(transcript, session.recorded_at))
+            result = self._enricher.enrich(enrichment.request_for(transcript, session.recorded_at, self._stores))
         except Exception as error:
             # Never log transcript content; the provider error type is enough to diagnose.
             _LOG.warning("Enrichment failed for job %s after %.1f s: %s", session_id,
@@ -441,5 +442,11 @@ class JobRunner:
             return None
         _LOG.info("Enriched job %s in %.1f s: %d action items, %d topics", session_id,
                   time.monotonic() - started, len(result.action_items), len(result.topics))
-        self._store.finish_enrichment(session_id, enrichment.COMPLETED, result.model_dump_json())
+        try:
+            stored = enrichment.stored_json(result, self._stores)
+        except Exception as error:
+            # A catalog problem must not cost the summary; the carts are simply left out.
+            _LOG.warning("Cart building failed for job %s: %s", session_id, type(error).__name__)
+            stored = enrichment.stored_json(result)
+        self._store.finish_enrichment(session_id, enrichment.COMPLETED, stored)
         return result

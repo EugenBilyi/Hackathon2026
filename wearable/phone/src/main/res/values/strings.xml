@@ -236,4 +236,15 @@
     <string name="memory_session">Recording</string>
     <string name="memory_session_note">from server memory</string>
     <string name="memory_session_failed">This recording is not available on the server.</string>
+    <!-- Prefilled carts (ADR 0047) -->
+    <string name="orders_title">Carts from this conversation</string>
+    <string name="orders_ordered">Ordered in the conversation</string>
+    <string name="orders_discussed">Discussed products</string>
+    <string name="orders_unmatched_title">Not in the connected catalogs:</string>
+    <string name="orders_find_in">Find on %s</string>
+    <string name="orders_more">One more</string>
+    <string name="orders_total">Total %s</string>
+    <string name="orders_prices_note">catalog prices of %s, final price on the site</string>
+    <string name="orders_open_cart">Open cart</string>
+    <string name="orders_share">Share link</string>
 </resources>

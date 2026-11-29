@@ -24,6 +24,7 @@ dependencies = [
 wearable-admin = "wearable_backend.admin:main"
 wearable-stt-bench = "wearable_backend.bench:main"
 wearable-llm-bench = "wearable_backend.llm.bench:main"
+wearable-catalog = "wearable_backend.commerce.refresh:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10"]
@@ -33,6 +34,7 @@ include = ["wearable_backend*"]
 
 [tool.setuptools.package-data]
 "wearable_backend.llm.prompts" = ["*.txt"]
+"wearable_backend.commerce" = ["stores.json", "catalogs/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

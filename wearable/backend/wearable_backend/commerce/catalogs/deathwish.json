@@ -1,0 +1,91 @@
+{
+ "store": "deathwish",
+ "fetched_at": "2026-11-29",
+ "source": "https://www.deathwishcoffee.com/products.json",
+ "products": [
+  {
+   "ref": "41276131115063",
+   "title": "Peppermint Mocha Coffee — 1 bag",
+   "type": "Coffee",
+   "price": 13.99
+  },
+  {
+   "ref": "67586922119223",
+   "title": "Gingerdead Coffee — 1 bag",
+   "type": "Coffee",
+   "price": 13.99
+  },
+  {
+   "ref": "42380283346999",
+   "title": "White Chocolate Pistachio Coffee — 1 bag",
+   "type": "Coffee",
+   "price": 13.99
+  },
+  {
+   "ref": "41380587110455",
+   "title": "Coconut Caramel Coffee — 1 bag",
+   "type": "Coffee",
+   "price": 13.99
+  },
+  {
+   "ref": "41181425598519",
+   "title": "Pumpkin Chai Coffee — 1 bag",
+   "type": "Coffee",
+   "price": 13.99
+  },
+  {
+   "ref": "39983629828151",
+   "title": "Dark Spirits Chocolate Rum Ball Coffee — Whole Bean / 1 bag",
+   "type": "Coffee",
+   "price": 29.99
+  },
+  {
+   "ref": "39534412496951",
+   "title": "Gingerdead Single-Serve Pods — 10-count",
+   "type": "Coffee",
+   "price": 12.99
+  },
+  {
+   "ref": "40320141688887",
+   "title": "Coconut Caramel Single-Serve Pods — 10 count",
+   "type": "Coffee",
+   "price": 15.99
+  },
+  {
+   "ref": "39455260180535",
+   "title": "Pumpkin Chai Single-Serve Pods — 10 count",
+   "type": "Coffee",
+   "price": 12.99
+  },
+  {
+   "ref": "42381169328183",
+   "title": "Fight or Flight Sampler Kit",
+   "type": "Accessories",
+   "price": 45
+  },
+  {
+   "ref": "67637377204279",
+   "title": "Friend or Foe Mug",
+   "type": "Mugs",
+   "price": 38
+  },
+  {
+   "ref": "42401565179959",
+   "title": "Call of the Wild Mug",
+   "type": "Mugs",
+   "price": 38
+  },
+  {
+   "ref": "40064390660151",
+   "title": "Crossbones Klean Kanteen Mug",
+   "type": "On-The-Go Drinkware",
+   "price": 25
+  },
+  {
+   "ref": "39660132106295",
+   "title": "Valhalla Java Dark Chocolate Bark — 1 Pack",
+   "type": "Chocolate",
+   "price": 15
+  }
+ ]
+}

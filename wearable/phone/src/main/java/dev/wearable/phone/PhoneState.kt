@@ -120,6 +120,99 @@ data class SuggestedAction(
     }
 }
 
+data class CartOption(val ref: String, val title: String, val price: Double?)
+
+/** A product no catalog has, with a ready search in a store when the server offers one. */
+data class ProductSearch(val name: String, val storeName: String?, val url: String?)
+
+/** One product from the conversation matched to a store catalog (ADR 0047). */
+data class CartItem(
+    val ref: String,
+    val title: String,
+    val type: String?,
+    val price: Double?,
+    val quantity: Int,
+    /** The product as the model heard it, e.g. "Toucan". */
+    val spoken: String,
+    /** order: someone decided to buy it; interest: only discussed. */
+    val intent: String,
+    /** In the cart by default (ordered items, or everything when nothing was ordered). */
+    val selected: Boolean,
+    val startMs: Long?,
+    /** Other forms of the same product (sample, travel spray, bottle) close to the match. */
+    val alternatives: List<CartOption>,
+)
+
+/** A prefilled cart in one store; the phone rebuilds the link when the user edits it. */
+data class Order(
+    val storeId: String,
+    val storeName: String,
+    val platform: String,
+    val baseUrl: String,
+    val currency: String,
+    val catalogDate: String,
+    val intent: String,
+    val items: List<CartItem>,
+) {
+    companion object {
+        fun parse(json: JSONObject): Order? = runCatching {
+            val items = json.getJSONArray("items")
+            Order(
+                storeId = json.getString("store_id"),
+                storeName = json.getString("store_name"),
+                platform = json.getString("platform"),
+                baseUrl = json.getString("base_url"),
+                currency = json.optString("currency", "USD"),
+                catalogDate = json.optString("catalog_date"),
+                intent = json.optString("intent", "order"),
+                items = (0 until items.length()).map { index ->
+                    val item = items.getJSONObject(index)
+                    val alternatives = item.optJSONArray("alternatives")
+                    CartItem(
+                        ref = item.getString("ref"),
+                        title = item.getString("title"),
+                        type = item.text("type"),
+                        price = if (item.isNull("price")) null else item.optDouble("price"),
+                        quantity = item.optInt("quantity", 1).coerceIn(1, 20),
+                        spoken = item.optString("spoken"),
+                        intent = item.optString("intent", "order"),
+                        selected = item.optBoolean("selected", true),
+                        startMs = if (item.isNull("start_ms")) null else item.optLong("start_ms"),
+                        alternatives = (0 until (alternatives?.length() ?: 0)).map {
+                            val option = alternatives!!.getJSONObject(it)
+                            CartOption(option.getString("ref"), option.getString("title"),
+                                if (option.isNull("price")) null else option.optDouble("price"))
+                        },
+                    )
+                },
+            ).takeIf { it.items.isNotEmpty() && CartLinks.isSupported(it) }
+        }.getOrNull()
+    }
+}
+
+/** Cart links per platform, as the server builds them (ADR 0047); the phone rebuilds after edits. */
+object CartLinks {
+    private val shopifyRef = Regex("^\\d{5,20}$")
+    private val asin = Regex("^[A-Z0-9]{10}$")
+
+    fun isSupported(order: Order): Boolean = order.baseUrl.matches(Regex("^https://[a-z0-9.-]+$")) &&
+        order.platform in setOf("shopify", "amazon")
+
+    /** Null when nothing is chosen or a reference does not fit the platform. */
+    fun build(order: Order, items: List<Pair<String, Int>>): String? {
+        if (!isSupported(order) || items.isEmpty()) return null
+        val ref = if (order.platform == "shopify") shopifyRef else asin
+        if (items.any { !it.first.matches(ref) }) return null
+        val clean = items.map { it.first to it.second.coerceIn(1, 20) }
+        return if (order.platform == "shopify") {
+            order.baseUrl + "/cart/" + clean.joinToString(",") { "${it.first}:${it.second}" }
+        } else {
+            order.baseUrl + "/gp/aws/cart/add.html?" +
+                clean.mapIndexed { index, (asin, qty) -> "ASIN.${index + 1}=$asin&Quantity.${index + 1}=$qty" }.joinToString("&")
+        }
+    }
+}
+
 /** A string field, or null when it is absent, JSON null or blank. */
 internal fun JSONObject.text(name: String): String? = if (isNull(name)) null else optString(name).trim().ifEmpty { null }
 
@@ -129,6 +222,9 @@ data class Summary(
     val actionItems: List<ActionItem>,
     val topics: List<String>,
     val suggestedActions: List<SuggestedAction> = emptyList(),
+    /** Prefilled carts per store (ADR 0047) and products no catalog has. */
+    val orders: List<Order> = emptyList(),
+    val unmatchedProducts: List<ProductSearch> = emptyList(),
 ) {
     companion object {
         fun parse(json: String?): Summary? = runCatching {
@@ -149,6 +245,25 @@ data class Summary(
                 topics = (0 until (topics?.length() ?: 0)).map { topics!!.getString(it).trim() }.filter { it.isNotEmpty() },
                 suggestedActions = root.optJSONArray("suggested_actions").let { actions ->
                     (0 until (actions?.length() ?: 0)).mapNotNull { SuggestedAction.parse(actions!!.getJSONObject(it)) }
+                },
+                orders = root.optJSONArray("orders").let { orders ->
+                    (0 until (orders?.length() ?: 0)).mapNotNull { index ->
+                        orders!!.getJSONObject(index).takeIf { !it.isNull("store_id") }?.let(Order::parse)
+                    }
+                },
+                unmatchedProducts = root.optJSONArray("orders").let { orders ->
+                    (0 until (orders?.length() ?: 0)).flatMap { index ->
+                        val entry = orders!!.getJSONObject(index)
+                        val unmatched = entry.optJSONArray("unmatched")
+                        val searches = entry.optJSONArray("search")
+                        (0 until (unmatched?.length() ?: 0)).map { position ->
+                            val name = unmatched!!.getString(position)
+                            val search = (0 until (searches?.length() ?: 0)).map { searches!!.getJSONObject(it) }
+                                .firstOrNull { it.optString("name") == name }
+                            ProductSearch(name, search?.text("store_name"),
+                                search?.text("url")?.takeIf { it.startsWith("https://") })
+                        }
+                    }
                 },
             ).takeIf { it.summary.isNotEmpty() }
         }.getOrNull()

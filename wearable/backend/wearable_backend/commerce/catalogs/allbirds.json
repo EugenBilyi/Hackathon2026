@@ -1,0 +1,79 @@
+{
+ "store": "allbirds",
+ "fetched_at": "2026-11-29",
+ "source": "https://www.allbirds.com/products.json",
+ "products": [
+  {
+   "ref": "40124157526096",
+   "title": "Women's SuperLight Tree Runner - Natural Black (Blizzard Sole) — size 5",
+   "type": "Shoes",
+   "price": 57
+  },
+  {
+   "ref": "29114327171152",
+   "title": "Women's Wool Runner-up Mizzle - Tuke Jo (Cream Sole) — size 5",
+   "type": "Shoes",
+   "price": 60
+  },
+  {
+   "ref": "42274046672976",
+   "title": "Women's Wool Runner Mizzles - Natural Black — size 5",
+   "type": "Shoes",
+   "price": 99
+  },
+  {
+   "ref": "41271011967056",
+   "title": "Women's Tree Breezer - Warm Camel — size 5",
+   "type": "Shoes",
+   "price": 73.5
+  },
+  {
+   "ref": "41271171022928",
+   "title": "Women's Tree Glider - Warm White/Multi — size 5",
+   "type": "Shoes",
+   "price": 98
+  },
+  {
+   "ref": "40300998688848",
+   "title": "Women's Recycled Tee - Logo - Natural Black — S",
+   "type": "Apparel",
+   "price": 12
+  },
+  {
+   "ref": "40260395532368",
+   "title": "Women's Recycled Tee - Logo - Heathered Grey — XS",
+   "type": "Apparel",
+   "price": 12
+  },
+  {
+   "ref": "40038672040016",
+   "title": "Anytime Crew Sock - Natural Black — XL (M13-14)",
+   "type": "Socks",
+   "price": 9
+  },
+  {
+   "ref": "40675293069392",
+   "title": "Anytime Crew Sock - Deep Navy — S (W5-7)",
+   "type": "Socks",
+   "price": 9
+  },
+  {
+   "ref": "40038692028496",
+   "title": "Anytime Ankle Sock - Natural Black — S (W5-7)",
+   "type": "Socks",
+   "price": 8
+  },
+  {
+   "ref": "40772638015568",
+   "title": "Anytime No Show Sock 3-Pack - Natural Black — XL (M13-14)",
+   "type": "Socks",
+   "price": 17.5
+  },
+  {
+   "ref": "41364740571216",
+   "title": "Anytime Ankle Sock - Natural Grey Heather — S (W5-7)",
+   "type": "Socks",
+   "price": 8
+  }
+ ]
+}

@@ -63,6 +63,7 @@ internal fun SummaryBlock(summary: Summary?, enrichmentStatus: String?) {
                 }
             }
             SuggestedActionsSection(summary.suggestedActions)
+            OrdersSection(summary.orders, summary.unmatchedProducts)
             if (summary.actionItems.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     SectionTitle(stringResource(R.string.action_items))

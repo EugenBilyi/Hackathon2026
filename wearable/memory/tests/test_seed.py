@@ -192,3 +192,9 @@ def test_the_field_technician_seed_is_valid():
     data = load(DEFAULT_FILE.parent / "field-technician.json")
     assert len(data.sessions) >= 30
     assert {s.language for s in data.sessions} == {"ru", "uk", "sk", "en"}
+
+
+def test_the_perfume_consultant_seed_is_valid():
+    data = load(DEFAULT_FILE.parent / "perfume-consultant.json")
+    assert len(data.sessions) >= 15
+    assert {s.language for s in data.sessions} == {"ru", "sk", "en"}

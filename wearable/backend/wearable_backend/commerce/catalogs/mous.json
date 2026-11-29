@@ -1,0 +1,67 @@
+{
+ "store": "mous",
+ "fetched_at": "2026-11-29",
+ "source": "https://www.mous.co/products.json",
+ "products": [
+  {
+   "ref": "41968440213562",
+   "title": "Protective Travel Bundle - Stone",
+   "type": "Backpacks",
+   "price": 237.99
+  },
+  {
+   "ref": "41968440082490",
+   "title": "Protective Tech Bundle - Stone",
+   "type": "Backpacks",
+   "price": 201.99
+  },
+  {
+   "ref": "41968439885882",
+   "title": "Protective Gym Bundle - Stone",
+   "type": "Backpacks",
+   "price": 142.99
+  },
+  {
+   "ref": "41891302309946",
+   "title": "Super Thin+ Phone Case - Black — iPhone 18 Pro Max",
+   "type": "Case",
+   "price": 39.99
+  },
+  {
+   "ref": "41891302572090",
+   "title": "Super Thin+ Phone Case - Stone — iPhone 18 Pro Max",
+   "type": "Case",
+   "price": 39.99
+  },
+  {
+   "ref": "41891302441018",
+   "title": "Super Thin+ Phone Case - Marine — iPhone 18 Pro Max",
+   "type": "Case",
+   "price": 39.99
+  },
+  {
+   "ref": "41943168385082",
+   "title": "Black Quartz Protective Phone Case - Marbled MagSafe — iPhone 18 Pro Max",
+   "type": "Case",
+   "price": 67.99
+  },
+  {
+   "ref": "41943170515002",
+   "title": "White Marble Protective Phone Case - Marbled MagSafe — iPhone 18 Pro Max",
+   "type": "Case",
+   "price": 67.99
+  },
+  {
+   "ref": "41869450903610",
+   "title": "Bengal Tiger Protective Phone Case - Tiger MagSafe — iPhone 18 Pro Max",
+   "type": "Case",
+   "price": 67.99
+  },
+  {
+   "ref": "41955182116922",
+   "title": "KODAK Original Protective Phone Case - MagSafe — iPhone 18 Pro Max",
+   "type": "Case",
+   "price": 79.99
+  }
+ ]
+}

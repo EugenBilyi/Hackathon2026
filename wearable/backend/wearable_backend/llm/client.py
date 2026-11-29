@@ -51,6 +51,8 @@ def render_transcript(request: EnrichmentRequest) -> str:
         lines.append(f"Recorded at: {request.recorded_at.isoformat(timespec='minutes')} ({request.recorded_at:%A})")
     if request.language:
         lines.append(f"Language: {request.language}")
+    if request.stores:
+        lines.append("Stores: " + "; ".join(request.stores))
     if request.segments:
         lines.append("Transcript segments, one per line as [start_ms-end_ms] text:")
         gaps = sorted(gap for gap in request.gaps_ms if gap >= 0)

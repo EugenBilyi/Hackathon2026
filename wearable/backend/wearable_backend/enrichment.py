@@ -8,6 +8,7 @@ unavailable LLM never holds the transcript back.
 from __future__ import annotations
 
 import dataclasses
+import json
 import logging
 import os
 import re
@@ -15,6 +16,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import timedelta
 
+from wearable_backend import commerce
 from wearable_backend.llm.client import EnrichmentProvider, LlmEnricher
 from wearable_backend.llm.config import LlmConfigurationError, LlmSettings, load_backend_dotenv
 from wearable_backend.llm.models import Enrichment, EnrichmentRequest, SuggestedAction
@@ -91,11 +93,35 @@ def build_auto_enricher(config: EnrichmentConfig, env: Mapping[str, str] | None 
     return LlmEnricher.from_settings(settings, max_retries=0)
 
 
-def request_for(transcript, recorded_at=None) -> EnrichmentRequest:
+def shop_stores(env: Mapping[str, str] | None = None) -> tuple:
+    """`WEARABLE_STORES`: all (default), off, or a comma list of store ids from commerce/stores.json."""
+    env = os.environ if env is None else env
+    value = (env.get("WEARABLE_STORES", "").strip() or "all").lower()
+    if value == "off":
+        return ()
+    available = commerce.stores()
+    if value == "all":
+        return available
+    wanted = {part.strip() for part in value.split(",") if part.strip()}
+    unknown = wanted - {store.id for store in available}
+    if unknown:
+        raise ValueError(f"WEARABLE_STORES names unknown stores: {', '.join(sorted(unknown))}")
+    return tuple(store for store in available if store.id in wanted)
+
+
+def request_for(transcript, recorded_at=None, stores: tuple = ()) -> EnrichmentRequest:
     """Builds the LLM request; drops a language name the request schema does not accept (e.g. "slovak")."""
     if transcript.language and not _LANGUAGE.fullmatch(transcript.language):
         transcript = dataclasses.replace(transcript, language=None)
-    return EnrichmentRequest.from_transcript(transcript, recorded_at)
+    request = EnrichmentRequest.from_transcript(transcript, recorded_at)
+    return request.model_copy(update={"stores": commerce.store_lines(stores)}) if stores else request
+
+
+def stored_json(result: Enrichment, stores: tuple = ()) -> str:
+    """The enrichment as stored with the job: model output plus carts built from catalogs (ADR 0047)."""
+    data = result.model_dump(mode="json")
+    data["orders"] = commerce.orders_for(result.products, stores) if stores and result.products else []
+    return json.dumps(data, ensure_ascii=False)
 
 
 def has_speech(transcript) -> bool:

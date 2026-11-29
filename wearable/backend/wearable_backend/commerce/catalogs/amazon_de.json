@@ -1,0 +1,85 @@
+{
+ "store": "amazon_de",
+ "fetched_at": "2026-11-29",
+ "source": "amazon.de search results (ASINs checked on 2026-11-29)",
+ "products": [
+  {
+   "ref": "B071X6PC89",
+   "title": "VCE PTFE Teflonband Gewindedichtband 13,2 m x 12,7 mm (PTFE thread seal tape)",
+   "type": "Plumbing",
+   "price": 5.15
+  },
+  {
+   "ref": "B0DMP82BW1",
+   "title": "10 Stück Teflonband DVGW für Gas und Wasser 12 mm x 12 m (PTFE tape, 10 rolls)",
+   "type": "Plumbing",
+   "price": 9.29
+  },
+  {
+   "ref": "B07Y21GMKQ",
+   "title": "Lepro Stirnlampe LED wiederaufladbar, USB-C (rechargeable LED headlamp)",
+   "type": "Tools",
+   "price": 17.7
+  },
+  {
+   "ref": "B0DN6NB29H",
+   "title": "Covent Flex Arbeitshandschuhe Herren Gr. 10, 12er Set (work gloves size 10)",
+   "type": "Workwear",
+   "price": 26.86
+  },
+  {
+   "ref": "B0FTT9B9G1",
+   "title": "Manometer glyceringefüllt 63 mm, 0-6 bar (pressure gauge for heating)",
+   "type": "Plumbing",
+   "price": 13.63
+  },
+  {
+   "ref": "B0GQJGTJB7",
+   "title": "Lumonic Thermomanometer 4 bar 0-120 °C (heating thermo-manometer)",
+   "type": "Plumbing",
+   "price": 13.0
+  },
+  {
+   "ref": "B0BDXLZBFC",
+   "title": "3DHerb Entlüftungsschlüssel Edelstahl (radiator bleed key)",
+   "type": "Plumbing",
+   "price": 7.0
+  },
+  {
+   "ref": "B074N3WPH9",
+   "title": "Fittingstore Kupferrohr 1 m gerade Stange DIN EN 1057 (copper pipe 15 mm, 1 m)",
+   "type": "Plumbing",
+   "price": null
+  },
+  {
+   "ref": "B0HFMTND9S",
+   "title": "600 Stück Parfüm Teststreifen weiß 13 cm (perfume test strips / blotters, 600 pcs)",
+   "type": "Perfume supplies",
+   "price": 10.32
+  },
+  {
+   "ref": "B0DSKBPQHG",
+   "title": "400 Stück Parfüm Teststreifen Einweg (perfume test strips / blotters, 400 pcs)",
+   "type": "Perfume supplies",
+   "price": 7.92
+  },
+  {
+   "ref": "B0G1MB8R1X",
+   "title": "Parfümzerstäuber nachfüllbar 5 ml (refillable perfume atomizer)",
+   "type": "Perfume supplies",
+   "price": 11.41
+  },
+  {
+   "ref": "B0H14C5W2S",
+   "title": "Parfümzerstäuber für unterwegs 5 ml (travel perfume atomizer)",
+   "type": "Perfume supplies",
+   "price": 8.77
+  },
+  {
+   "ref": "B0HDYZFZY2",
+   "title": "Gcardist Mini-Geschenktüten mit Griffen, 16 Stück (small gift bags)",
+   "type": "Packaging",
+   "price": 7.84
+  }
+ ]
+}

@@ -38,6 +38,8 @@ class EnrichmentRequest(BaseModel):
     # Local start of the recording with UTC offset (ISO 8601), so the model can turn "tomorrow at 10"
     # into a calendar time for suggested actions (prompt v3). None: relative dates stay unresolved.
     recorded_at: datetime | None = None
+    # Stores whose carts can be prefilled ("id: name (topics)"), so mentions can name one (ADR 0047).
+    stores: list[str] = Field(default_factory=list, max_length=20)
 
     @classmethod
     def from_transcript(cls, transcript: Transcript, recorded_at: datetime | None = None) -> EnrichmentRequest:
@@ -104,6 +106,15 @@ class SuggestedAction(BaseModel):
     location: str | None
     reason: str = Field(max_length=300)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _readable_title(cls, data: object) -> object:
+        # Models sometimes answer "." as a title; the first entry says more than nothing.
+        if isinstance(data, dict) and not any(char.isalpha() for char in str(data.get("title") or "")):
+            items = [item for item in data.get("items") or [] if isinstance(item, str) and item.strip()]
+            data = {**data, "title": items[0][:200] if items else ""}
+        return data
+
     @field_validator("start", "end", mode="before")
     @classmethod
     def _datetime(cls, value: object) -> str | None:
@@ -132,6 +143,27 @@ class SuggestedAction(BaseModel):
         return self
 
 
+class ProductMention(BaseModel):
+    """A product named in the conversation; the server matches it to a store catalog (ADR 0047)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    variant: str | None = Field(max_length=80)
+    quantity: int | None = Field(ge=1, le=99)
+    store: str | None = Field(max_length=40)
+    intent: Literal["order", "interest"]
+    start_ms: int | None = Field(ge=0)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _pack_size_is_not_quantity(cls, data: object) -> object:
+        # "a pack of 600 strips" is one pack of the 600 variant, not 600 packs.
+        if isinstance(data, dict) and isinstance(data.get("quantity"), int) and data["quantity"] > 99:
+            data = {**data, "variant": f"{data.get('variant') or ''} {data['quantity']}".strip(), "quantity": None}
+        return data
+
+
 class Enrichment(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -140,6 +172,7 @@ class Enrichment(BaseModel):
     topics: list[str]
     # Prompt v3 (ADR 0046). Older results and providers omit it; unusable entries are dropped.
     suggested_actions: list[SuggestedAction] = Field(default_factory=list, max_length=5)
+    products: list[ProductMention] = Field(default_factory=list, max_length=40)
 
     @field_validator("suggested_actions", mode="before")
     @classmethod
@@ -153,3 +186,16 @@ class Enrichment(BaseModel):
             except ValueError:
                 continue
         return kept[:5]
+
+    @field_validator("products", mode="before")
+    @classmethod
+    def _drop_unusable_products(cls, value: object) -> object:
+        if not isinstance(value, list):
+            return value
+        kept = []
+        for item in value:
+            try:
+                kept.append(ProductMention.model_validate(item))
+            except ValueError:
+                continue
+        return kept[:40]

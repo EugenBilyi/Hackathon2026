@@ -1,0 +1,72 @@
+{
+ "comment": "Stores whose carts can be prefilled by a link (ADR 0047). Catalogs are snapshots in catalogs/; refresh Shopify ones with wearable-catalog.",
+ "stores": [
+  {
+   "id": "zoologist",
+   "name": "Zoologist Perfumes",
+   "platform": "shopify",
+   "base_url": "https://www.zoologistperfumes.com",
+   "currency": "USD",
+   "topics": [
+    "niche perfume",
+    "fragrance",
+    "samples",
+    "travel spray",
+    "deluxe bottle"
+   ]
+  },
+  {
+   "id": "amazon_de",
+   "name": "Amazon.de",
+   "platform": "amazon",
+   "base_url": "https://www.amazon.de",
+   "currency": "EUR",
+   "topics": [
+    "tools",
+    "plumbing and heating supplies",
+    "workwear",
+    "perfume shop supplies",
+    "packaging",
+    "general goods"
+   ]
+  },
+  {
+   "id": "deathwish",
+   "name": "Death Wish Coffee",
+   "platform": "shopify",
+   "base_url": "https://www.deathwishcoffee.com",
+   "currency": "USD",
+   "topics": [
+    "coffee beans",
+    "coffee pods",
+    "mugs",
+    "drinkware"
+   ]
+  },
+  {
+   "id": "allbirds",
+   "name": "Allbirds",
+   "platform": "shopify",
+   "base_url": "https://www.allbirds.com",
+   "currency": "USD",
+   "topics": [
+    "shoes",
+    "sneakers",
+    "socks",
+    "t-shirts"
+   ]
+  },
+  {
+   "id": "mous",
+   "name": "Mous",
+   "platform": "shopify",
+   "base_url": "https://www.mous.co",
+   "currency": "USD",
+   "topics": [
+    "phone cases",
+    "iPhone accessories",
+    "backpacks"
+   ]
+  }
+ ]
+}

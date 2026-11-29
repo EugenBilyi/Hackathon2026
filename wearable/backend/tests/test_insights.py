@@ -175,3 +175,9 @@ def test_recorded_at_header_is_validated(tmp_path: Path) -> None:
         assert client.post("/jobs", content=session_zip(),
                            headers={**headers, "X-Recorded-At": recorded}).status_code == 202
         assert app.state.store.get(SESSION) is not None
+
+
+def test_a_title_without_letters_is_replaced_by_the_first_item() -> None:
+    action = SuggestedAction.model_validate({"type": "todo", "title": ".", "items": ["Order samples"], "start": None,
+                                            "end": None, "due": None, "rrule": None, "location": None, "reason": ""})
+    assert action.title == "Order samples"
